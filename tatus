@@ -1,0 +1,639 @@
+warning: in the working copy of 'DEVLOG.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FEATURES.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'PRODUCT.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/main/java/com/betterprompt/betterpromptbyandyy2/api/QualityComparisonController.java', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/FillerRemovalRule.java', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/main/resources/application.properties', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/main/resources/static/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/main/resources/static/index.html', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/DEVLOG.md b/DEVLOG.md[m
+[1mindex 907e02f..a33d673 100644[m
+[1m--- a/DEVLOG.md[m
+[1m+++ b/DEVLOG.md[m
+[36m@@ -17,6 +17,9 @@[m
+ - 当前版本：v1.6.0[m
+ - 当前阶段：Quoted Text Protection 已加入 `ProtectedTextProcessor`；Page 3 Token Analysis 已简化为纯文本最终对比，避免旧 diff 高亮在 quoted text、重复短语、局部替换场景下造成误导。[m
+ - 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）[m
+[32m+[m[32m- Frontend default update: Sentence Budget and Length Control remain registered and visible, but default to disabled because they are hard truncation rules. Initial UI count is now 13 of 15 enabled; users can manually enable either rule when intentional sentence-count or word-budget truncation is desired.[m
+[32m+[m[32m- Safety update: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.[m
+[32m+[m[32m- Quality Check hardening: `/api/compare` validates required request fields before use and parses model scoring JSON with Jackson `ObjectMapper`.[m
+ - 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护、Instruction Conflict Detector 升级等方向。[m
+ [m
+ ---[m
+[1mdiff --git a/FEATURES.md b/FEATURES.md[m
+[1mindex b5b7f7d..4ec37d4 100644[m
+[1m--- a/FEATURES.md[m
+[1m+++ b/FEATURES.md[m
+[36m@@ -175,6 +175,7 @@[m
+ [m
+ **当前接入规则：**[m
+ - `CaseNormalizerRule`[m
+[32m+[m[32m- `FillerRemovalRule`[m
+ - `StructureMinimizerRule`[m
+ - `DuplicateSentenceRemoverRule`[m
+ - `DuplicatePhraseReducerRule`[m
+[36m@@ -221,6 +222,8 @@[m
+ ## 二、Level 1 优化规则[m
+ [m
+ ### 2.1 FillerRemovalRule[m
+[32m+[m
+[32m+[m[32mProtected text: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are preserved while social filler outside protected regions can still be removed.[m
+ ✅ 已完成并测试（代码注释标注为"real algorithm"）[m
+ [m
+ 合并自原 InputCleanerRule（开头清理）和 RedundancySuppressorRule（结尾清理），统一由 `aggressiveness` 参数控制。[m
+[36m@@ -899,6 +902,8 @@[m [mactually[m
+ ---[m
+ [m
+ ### 3.4 SentenceBudgetRule[m
+[32m+[m
+[32m+[m[32mFrontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want sentence-count hard truncation. It is not protected-text-aware yet and will be upgraded later.[m
+ ✅ 已完成并测试[m
+ [m
+ **功能说明：**[m
+[36m@@ -943,6 +948,8 @@[m [mactually[m
+ ---[m
+ [m
+ ### 3.5 LengthControlRule[m
+[32m+[m
+[32m+[m[32mFrontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want word-budget hard truncation. It is not protected-text-aware yet and will be upgraded later.[m
+ ✅ 已实现（real algorithm）[m
+ [m
+ **参数**：`maxWords`（int，默认 50；若传入 ≤ 0 则重置为 50）[m
+[36m@@ -1395,13 +1402,13 @@[m [mPage 2 才是详细 pipeline audit trail：每个 rule 的 before / after、chan[m
+ [m
+ **状态管理**（`state` 对象，全局单例）：[m
+ - `state.prompt`：当前 textarea 内容[m
+[31m-- `state.rules`：8 条规则的 enabled 和 params 配置[m
+[32m+[m[32m- `state.rules`：15 条规则的 enabled 和 params 配置；Sentence Budget 和 Length Control 保持注册和显示，但前端默认 disabled[m
+ - `state.result`：最近一次 optimize 的完整响应[m
+ - `state.currentPage`：当前页码（1/2/3/4）[m
+ - `state.completedPages`：已解锁的页码集合（Set）；Page 4 在点击 "Run Quality Check" 时写入[m
+ [m
+ **ℹ 弹窗系统**（`showModal` / `closeModal`）：[m
+[31m-- 所有 8 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目[m
+[32m+[m[32m- 所有 15 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目[m
+ - 弹窗内容结构：What it does → Parameters（有参数的规则）→ Example（Before/After）→ Planned improvements[m
+ - 关闭方式：点击 `×` 按钮、点击遮罩层（`onclick="closeModal()"`）、按 `Escape` 键[m
+ - 打开时 `document.body.style.overflow = 'hidden'` 禁止背景滚动；关闭时恢复[m
+[1mdiff --git a/PRODUCT.md b/PRODUCT.md[m
+[1mindex 28041af..5d68fe6 100644[m
+[1m--- a/PRODUCT.md[m
+[1m+++ b/PRODUCT.md[m
+[36m@@ -22,6 +22,8 @@[m
+ [m
+ ## 结构控制 — 控制 prompt 整体的长度和格式[m
+ [m
+[32m+[m[32mProtected text note: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.[m
+[32m+[m
+ | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |[m
+ |---------|---------|---------|------|------|---------|[m
+ | 长度限制 | Length Control | 超过设定字数上限时作为最终兜底规则自动截断 | 结构控制 | 第二阶段 | 待升级 |[m
+[36m@@ -32,6 +34,8 @@[m
+ | 指令冲突检测 | Instruction Conflict Detector | 检测互相冲突的输出要求，例如简洁 vs 详细、单句回答 vs 分步骤解释、JSON vs Markdown；当前版本只检测并提示，不自动修改 prompt | 结构控制 | 第二阶段 | 部分完成 |[m
+ | 模板骨架压缩 | Prompt Skeleton Compressor | 压缩结构化 prompt 的模板标题，减少模板本身的 token 消耗 | 结构控制 | 第二阶段 | 未完成 |[m
+ [m
+[32m+[m[32mSentence Budget and Length Control remain implemented, registered, and visible in the UI, but they are disabled by default because they are hard truncation rules. Users can manually enable them when they intentionally want sentence-count or word-budget truncation. Their backend logic is still simple hard truncation and is not yet protected-text-aware.[m
+[32m+[m
+ 当前 detector 已经能识别三类 conflict pairs：`CONCISE` vs `DETAILED`、`ONE_SENTENCE` vs `STEP_BY_STEP`、`JSON` vs `MARKDOWN`。它和 Constraint Deduplicator 的关系是：ConstraintDeduplicatorRule 先清理重复约束，InstructionConflictDetectorRule 再检测剩余约束之间的潜在冲突。当前没有自动 resolver，避免误改用户意图。[m
+ [m
+ ### 本地规则语料库优先策略[m
+[1mdiff --git a/README.md b/README.md[m
+[1mindex e4b3f45..db66707 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -100,6 +100,8 @@[m [mThe built-in generator produces "dirty" prompts — intentionally verbose, polit[m
+ [m
+ Current rule count: 15.[m
+ [m
+[32m+[m[32mSentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.[m
+[32m+[m
+ ### Pipeline Visualization[m
+ [m
+ Every optimization run produces a full audit trail. The frontend renders each rule's execution as a step card showing exactly what text went in, what came out, which specific phrases were removed or replaced, and how many tokens were saved. This makes the pipeline transparent and debuggable.[m
+[36m@@ -438,7 +440,7 @@[m [mCurrent scope: fenced code blocks using triple backticks, inline code wrapped in[m
+ [m
+ Quoted text protection prevents optimization rules from modifying user-provided quoted examples, source sentences, or quoted phrases. It supports simple escaped quotes, avoids treating apostrophes in words such as `Don't` as quote delimiters, and deliberately leaves unclosed quotes unprotected so later normal text is not swallowed by a mistaken protected region. This is a safety-layer upgrade, not a separate optimization rule.[m
+ [m
+[31m-Current protected rules: `CaseNormalizerRule`, `StructureMinimizerRule`, `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, `PunctuationNormalizerRule`, `NumberNormalizerRule`, `SemanticCompressorRule`, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`.[m
+[32m+[m[32mCurrent protected rules: `FillerRemovalRule`, `CaseNormalizerRule`, `StructureMinimizerRule`, `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, `PunctuationNormalizerRule`, `NumberNormalizerRule`, `SemanticCompressorRule`, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`.[m
+ [m
+ Out of scope: Markdown tables, JSON-like blocks outside fenced code, and custom delimiters.[m
+ [m
+[36m@@ -494,12 +496,16 @@[m [mSkips Markdown fenced code blocks, inline code, and quoted text through `Protect[m
+ [m
+ Limits the prompt by maximum sentence count before word-budget truncation. If the prompt exceeds `maxSentences` (default: 3), it keeps the first N complete sentences and appends an ellipsis. This rule runs before Length Control.[m
+ [m
+[32m+[m[32mFrontend default: disabled. Enable it manually when intentional sentence-count truncation is desired. The current backend implementation remains a simple hard truncation rule and is not yet protected-text-aware.[m
+[32m+[m
+ ---[m
+ [m
+ #### 14. Length Control[m
+ [m
+ Acts as the final hard word-budget guard. If the prompt still exceeds `maxWords` (default: 50) after earlier optimization rules, it truncates the text at a word boundary and appends `...`.[m
+ [m
+[32m+[m[32mFrontend default: disabled. Enable it manually when intentional word-budget truncation is desired. The current backend implementation remains a simple hard truncation rule and is not yet protected-text-aware.[m
+[32m+[m
+ ---[m
+ [m
+ #### 15. Format Control[m
+[36m@@ -938,7 +944,7 @@[m [min the UI.[m
+ [m
+ v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk Level 1 transformation rules themselves. v1.6.0 extends the same shared safety layer to quoted text. This is implemented as `ProtectedTextProcessor`, not as a separate frontend rule card or normal pipeline rule.[m
+ [m
+[31m-The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.[m
+[32m+[m[32mThe current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. `FillerRemovalRule` now uses the same protected text layer for social-filler cleanup. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.[m
+ [m
+ Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, and curly single quotes. It is meant to preserve user-provided examples, source sentences, and quoted phrases such as `"in order to make a decision"` while still allowing surrounding natural-language text to be optimized.[m
+ [m
+[1mdiff --git a/src/main/java/com/betterprompt/betterpromptbyandyy2/api/QualityComparisonController.java b/src/main/java/com/betterprompt/betterpromptbyandyy2/api/QualityComparisonController.java[m
+[1mindex 3e6f29d..dfb599c 100644[m
+[1m--- a/src/main/java/com/betterprompt/betterpromptbyandyy2/api/QualityComparisonController.java[m
+[1m+++ b/src/main/java/com/betterprompt/betterpromptbyandyy2/api/QualityComparisonController.java[m
+[36m@@ -1,5 +1,7 @@[m
+ package com.betterprompt.betterpromptbyandyy2.api;[m
+ [m
+[32m+[m[32mimport com.fasterxml.jackson.databind.JsonNode;[m
+[32m+[m[32mimport com.fasterxml.jackson.databind.ObjectMapper;[m
+ import com.betterprompt.betterpromptbyandyy2.model.QualityComparisonResult;[m
+ import org.springframework.beans.factory.annotation.Value;[m
+ import org.springframework.http.ResponseEntity;[m
+[36m@@ -26,17 +28,26 @@[m [mimport java.util.concurrent.CompletableFuture;[m
+ public class QualityComparisonController {[m
+ [m
+     private static final String OPENAI_URL = "https://api.openai.com/v1/chat/completions";[m
+[32m+[m[32m    private final ObjectMapper objectMapper = new ObjectMapper();[m
+ [m
+     @Value("${openai.api.key}")[m
+     private String openaiApiKey;[m
+ [m
+     @PostMapping("/compare")[m
+     public ResponseEntity<?> compare(@RequestBody Map<String, Object> body) {[m
+[32m+[m[32m        CompareRequest request = validateRequest(body);[m
+[32m+[m[32m        if (request.error() != null) {[m
+[32m+[m[32m            return ResponseEntity.badRequest().body(Map.of("error", request.error()));[m
+[32m+[m[32m        }[m
+[32m+[m[32m        if (!isOpenAiApiKeyConfigured()) {[m
+[32m+[m[32m            return ResponseEntity.status(500).body(Map.of("error", "OPENAI_API_KEY is not configured"));[m
+[32m+[m[32m        }[m
+[32m+[m
+         try {[m
+[31m-            String originalPrompt  = (String) body.get("originalPrompt");[m
+[31m-            String optimizedPrompt = (String) body.get("optimizedPrompt");[m
+[31m-            int tokensBefore = ((Number) body.get("tokensBefore")).intValue();[m
+[31m-            int tokensAfter  = ((Number) body.get("tokensAfter")).intValue();[m
+[32m+[m[32m            String originalPrompt  = request.originalPrompt();[m
+[32m+[m[32m            String optimizedPrompt = request.optimizedPrompt();[m
+[32m+[m[32m            int tokensBefore = request.tokensBefore();[m
+[32m+[m[32m            int tokensAfter  = request.tokensAfter();[m
+ [m
+             HttpClient client = HttpClient.newHttpClient();[m
+ [m
+[36m@@ -94,14 +105,15 @@[m [mpublic class QualityComparisonController {[m
+ [m
+             String scoreContent    = callChat(client, system, userMsg);[m
+             String scoreJson       = extractJsonObject(scoreContent);[m
+[32m+[m[32m            JsonNode scoreRoot      = objectMapper.readTree(scoreJson);[m
+ [m
+[31m-            int relevanceBefore = extractIntField(scoreJson, "relevanceBefore");[m
+[31m-            int relevanceAfter  = extractIntField(scoreJson, "relevanceAfter");[m
+[31m-            int densityBefore   = extractIntField(scoreJson, "densityBefore");[m
+[31m-            int densityAfter    = extractIntField(scoreJson, "densityAfter");[m
+[31m-            int clarityBefore   = extractIntField(scoreJson, "clarityBefore");[m
+[31m-            int clarityAfter    = extractIntField(scoreJson, "clarityAfter");[m
+[31m-            String naturalSummary = extractStringField(scoreJson, "naturalSummary");[m
+[32m+[m[32m            int relevanceBefore = readScore(scoreRoot, "relevanceBefore", 5);[m
+[32m+[m[32m            int relevanceAfter  = readScore(scoreRoot, "relevanceAfter", 5);[m
+[32m+[m[32m            int densityBefore   = readScore(scoreRoot, "densityBefore", 5);[m
+[32m+[m[32m            int densityAfter    = readScore(scoreRoot, "densityAfter", 5);[m
+[32m+[m[32m            int clarityBefore   = readScore(scoreRoot, "clarityBefore", 5);[m
+[32m+[m[32m            int clarityAfter    = readScore(scoreRoot, "clarityAfter", 5);[m
+[32m+[m[32m            String naturalSummary = scoreRoot.path("naturalSummary").asText("");[m
+ [m
+             int originalScore  = (int) Math.round((relevanceBefore + densityBefore + clarityBefore) / 3.0);[m
+             int optimizedScore = (int) Math.round((relevanceAfter  + densityAfter  + clarityAfter)  / 3.0);[m
+[36m@@ -157,6 +169,72 @@[m [mpublic class QualityComparisonController {[m
+ [m
+     // ── HTTP helper ──────────────────────────────────────────────────────────[m
+ [m
+[32m+[m[32m    private CompareRequest validateRequest(Map<String, Object> body) {[m
+[32m+[m[32m        if (body == null) {[m
+[32m+[m[32m            return CompareRequest.error("Request body is required");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        Object originalPrompt = body.get("originalPrompt");[m
+[32m+[m[32m        if (!(originalPrompt instanceof String original) || original.isBlank()) {[m
+[32m+[m[32m            return CompareRequest.error("originalPrompt must be a non-blank string");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        Object optimizedPrompt = body.get("optimizedPrompt");[m
+[32m+[m[32m        if (!(optimizedPrompt instanceof String optimized) || optimized.isBlank()) {[m
+[32m+[m[32m            return CompareRequest.error("optimizedPrompt must be a non-blank string");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        Object tokensBefore = body.get("tokensBefore");[m
+[32m+[m[32m        if (!(tokensBefore instanceof Number before) || before.intValue() <= 0) {[m
+[32m+[m[32m            return CompareRequest.error("tokensBefore must be a number greater than 0");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        Object tokensAfter = body.get("tokensAfter");[m
+[32m+[m[32m        if (!(tokensAfter instanceof Number after) || after.intValue() <= 0) {[m
+[32m+[m[32m            return CompareRequest.error("tokensAfter must be a number greater than 0");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        return new CompareRequest(original, optimized, before.intValue(), after.intValue(), null);[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private boolean isOpenAiApiKeyConfigured() {[m
+[32m+[m[32m        return openaiApiKey != null[m
+[32m+[m[32m                && !openaiApiKey.isBlank()[m
+[32m+[m[32m                && !openaiApiKey.contains("${")[m
+[32m+[m[32m                && !openaiApiKey.equalsIgnoreCase("null");[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private int readScore(JsonNode root, String field, int defaultValue) {[m
+[32m+[m[32m        JsonNode node = root.path(field);[m
+[32m+[m[32m        if (node.isNumber()) {[m
+[32m+[m[32m            return clampScore((int) Math.round(node.asDouble()));[m
+[32m+[m[32m        }[m
+[32m+[m[32m        if (node.isTextual()) {[m
+[32m+[m[32m            try {[m
+[32m+[m[32m                return clampScore((int) Math.round(Double.parseDouble(node.asText().trim())));[m
+[32m+[m[32m            } catch (Exception ignored) {[m
+[32m+[m[32m                return defaultValue;[m
+[32m+[m[32m            }[m
+[32m+[m[32m        }[m
+[32m+[m[32m        return defaultValue;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private int clampScore(int score) {[m
+[32m+[m[32m        return Math.max(1, Math.min(10, score));[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private record CompareRequest([m
+[32m+[m[32m            String originalPrompt,[m
+[32m+[m[32m            String optimizedPrompt,[m
+[32m+[m[32m            int tokensBefore,[m
+[32m+[m[32m            int tokensAfter,[m
+[32m+[m[32m            String error[m
+[32m+[m[32m    ) {[m
+[32m+[m[32m        private static CompareRequest error(String error) {[m
+[32m+[m[32m            return new CompareRequest(null, null, 0, 0, error);[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+     private String callChat(HttpClient client, String system, String user) throws Exception {[m
+         String requestBody = buildRequestBody(system, user);[m
+         HttpRequest req = HttpRequest.newBuilder()[m
+[36m@@ -227,30 +305,6 @@[m [mpublic class QualityComparisonController {[m
+         return i;[m
+     }[m
+ [m
+[31m-    /** Extracts the string value of a top-level JSON string field by name. */[m
+[31m-    private String extractStringField(String json, String field) {[m
+[31m-        int idx = json.indexOf("\"" + field + "\"");[m
+[31m-        if (idx < 0) return "";[m
+[31m-        int colon = json.indexOf(':', idx);[m
+[31m-        if (colon < 0) return "";[m
+[31m-        int start = json.indexOf('"', colon + 1) + 1;[m
+[31m-        if (start <= 0) return "";[m
+[31m-        int end = jsonStringEnd(json, start);[m
+[31m-        return unescJson(json.substring(start, end));[m
+[31m-    }[m
+[31m-[m
+[31m-    /** Extracts the integer value of a top-level numeric JSON field by name. */[m
+[31m-    private int extractIntField(String json, String field) {[m
+[31m-        int idx = json.indexOf("\"" + field + "\"");[m
+[31m-        if (idx < 0) return 5;[m
+[31m-        int colon = json.indexOf(':', idx);[m
+[31m-        int start = colon + 1;[m
+[31m-        while (start < json.length() && (json.charAt(start) == ' ' || json.charAt(start) == '\t')) start++;[m
+[31m-        int end = start;[m
+[31m-        while (end < json.length() && Character.isDigit(json.charAt(end))) end++;[m
+[31m-        return (end > start) ? Integer.parseInt(json.substring(start, end)) : 5;[m
+[31m-    }[m
+[31m-[m
+     // ── JSON string escape / unescape ────────────────────────────────────────[m
+ [m
+     private String escJson(String s) {[m
+[1mdiff --git a/src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/FillerRemovalRule.java b/src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/FillerRemovalRule.java[m
+[1mindex 52052fb..d85c119 100644[m
+[1m--- a/src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/FillerRemovalRule.java[m
+[1m+++ b/src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/FillerRemovalRule.java[m
+[36m@@ -4,70 +4,24 @@[m [mimport com.betterprompt.betterpromptbyandyy2.model.RuleConfig;[m
+ import com.betterprompt.betterpromptbyandyy2.model.StepResult;[m
+ import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;[m
+ import com.betterprompt.betterpromptbyandyy2.optimizer.TokenCounter;[m
+[32m+[m[32mimport com.betterprompt.betterpromptbyandyy2.optimizer.util.ProtectedTextProcessor;[m
+ [m
+ import java.util.ArrayList;[m
+ import java.util.List;[m
+[32m+[m[32mimport java.util.concurrent.atomic.AtomicBoolean;[m
+ import java.util.regex.Matcher;[m
+ import java.util.regex.Pattern;[m
+ [m
+ /**[m
+[31m- * ============================================================[m
+[31m- *  Filler Removal Rule — Unified social-filler cleaner (real algorithm)[m
+[31m- * ============================================================[m
+[31m- * Current implementation:[m
+[31m- *   Merges the former InputCleanerRule (opening fillers) and[m
+[31m- *   RedundancySuppressorRule (closing fillers) into one rule.[m
+[31m- *   Three tiers driven by the aggressiveness parameter (0–100):[m
+[32m+[m[32m * Filler Removal Rule - unified social-filler cleaner.[m
+  *[m
+[31m- *   LOW (0–30):[m
+[31m- *     • Opening: explicit greetings (hello / hi / hey / good morning …)[m
+[31m- *     • Closing: 3 most common closings[m
+[31m- *         "I hope this helps", "thanks in advance",[m
+[31m- *         "thank you for your time"[m
+[31m- *[m
+[31m- *   MEDIUM (31–70) — LOW +:[m
+[31m- *     • Opening: polite request openers[m
+[31m- *         (please / could you / can you / would you / I need you to …)[m
+[31m- *     • Closing: 5 more closings[m
+[31m- *         (please let me know, feel free to ask, don't hesitate to ask,[m
+[31m- *          let me know if you have any questions,[m
+[31m- *          if you have any questions)[m
+[31m- *[m
+[31m- *   HIGH (71–100) — MEDIUM +:[m
+[31m- *     • Opening: soft openers[m
+[31m- *         (I was wondering if / I'd like you to / I am reaching out …)[m
+[31m- *     • Middle: standalone filler words anywhere in the text[m
+[31m- *         (basically / essentially / literally / actually)[m
+[31m- *     • Closing: 4 more closings[m
+[31m- *         (looking forward to your response, best regards,[m
+[31m- *          kind regards, hope that makes sense)[m
+[31m- *[m
+[31m- *   All tiers capitalise the first letter after cleaning.[m
+[31m- *   Tiers are cumulative (MEDIUM includes LOW, HIGH includes MEDIUM).[m
+[31m- *[m
+[31m- * Scope boundary:[m
+[31m- *   This rule handles SOCIAL FILLER ONLY — greetings, polite openers,[m
+[31m- *   mid-text fillers, and closing remarks. It does NOT handle:[m
+[31m- *     - Verbose phrase compression (e.g. "in order to" → "to")        → SemanticCompressor[m
+[31m- *     - Output-format instruction symbols (e.g. "bullet points:" → "•") → FormatControl[m
+[31m- *   Decision rule: if the text can be deleted outright without loss of[m
+[31m- *   information, it belongs here; if it must be compressed to a shorter[m
+[31m- *   equivalent, it belongs to SemanticCompressor.[m
+[31m- *[m
+[31m- * Future upgrades:[m
+[31m- *   - NLP classifier to detect filler phrases anywhere, not just predefined patterns[m
+[31m- *   - Multilingual support: Chinese (你好/麻烦你), French (Bonjour/Pourriez-vous)[m
+[31m- *   - Context-aware mode: preserve filler in customer-service or formal-writing prompts[m
+[31m- *   - Semantic similarity to catch paraphrases of closing remarks not in the fixed list[m
+[31m- *   - Detect polite openers that span multiple sentences[m
+[31m- *   - Detect and remove duplicate information across paragraphs[m
+[31m- *   - Detect over-specified constraints (e.g. "please make it short and brief and concise")[m
+[31m- *     and collapse to a single constraint[m
+[31m- * ============================================================[m
+[32m+[m[32m * Removes greetings, polite openers, mid-text filler words, and closing[m
+[32m+[m[32m * remarks using the existing LOW/MEDIUM/HIGH tier patterns. Markdown fenced[m
+[32m+[m[32m * code blocks, inline code, and quoted text are protected through[m
+[32m+[m[32m * ProtectedTextProcessor and are not changed by filler removal.[m
+  */[m
+ public class FillerRemovalRule implements Rule {[m
+ [m
+[31m-    // ── LOW tier: explicit greetings ─────────────────────────────────[m
+     private static final String[] PATTERNS_LOW = {[m
+         "^\\s*good\\s+(morning|afternoon|evening)[,!.\\s]+",[m
+         "^\\s*hello[,!.\\s]+",[m
+[36m@@ -75,8 +29,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+         "^\\s*hey[,!.\\s]+"[m
+     };[m
+ [m
+[31m-    // ── MEDIUM tier: polite request openers ──────────────────────────[m
+[31m-    // More specific patterns first to prevent partial matches.[m
+     private static final String[] PATTERNS_MEDIUM = {[m
+         "^\\s*i was hoping you could\\s+",[m
+         "^\\s*i need you to\\s+",[m
+[36m@@ -89,7 +41,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+         "^\\s*please\\s+"[m
+     };[m
+ [m
+[31m-    // ── HIGH tier: soft openers ───────────────────────────────────────[m
+     private static final String[] PATTERNS_HIGH_OPENERS = {[m
+         "^\\s*i am reaching out because\\s+",[m
+         "^\\s*i hope you don'?t mind\\s+",[m
+[36m@@ -100,19 +51,16 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+         "^\\s*i was wondering if\\s+"[m
+     };[m
+ [m
+[31m-    // ── HIGH tier: mid-text standalone filler words ───────────────────[m
+     private static final String[] FILLER_WORDS = {[m
+         "basically", "essentially", "literally", "actually"[m
+     };[m
+ [m
+[31m-    // ── LOW tier closing patterns ─────────────────────────────────────[m
+     private static final String[] CLOSING_LOW = {[m
+         "\\bI hope this helps[.!]*",[m
+         "\\bthanks in advance[.!]*",[m
+         "\\bthank you for your time[.!]*"[m
+     };[m
+ [m
+[31m-    // ── MEDIUM tier closing patterns (additions) ──────────────────────[m
+     private static final String[] CLOSING_MEDIUM = {[m
+         "\\bplease let me know[^.]*[.!]*",[m
+         "\\bfeel free to ask[^.]*[.!]*",[m
+[36m@@ -121,7 +69,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+         "\\bif you have any (questions|concerns|issues)[^.]*[.!]*"[m
+     };[m
+ [m
+[31m-    // ── HIGH tier closing patterns (additions) ────────────────────────[m
+     private static final String[] CLOSING_HIGH = {[m
+         "\\blooking forward to your (response|reply|feedback)[^.]*[.!]*",[m
+         "\\bbest regards[^.]*[.!]*",[m
+[36m@@ -142,23 +89,49 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+         int aggressiveness = config.getIntParam("aggressiveness", 50);[m
+         String tier = aggressiveness <= 30 ? "LOW" : aggressiveness <= 70 ? "MEDIUM" : "HIGH";[m
+ [m
+[31m-        String result = inputText;[m
+         List<String> changes = new ArrayList<>();[m
+[32m+[m[32m        AtomicBoolean shouldCapitalize = new AtomicBoolean(startsOutsideProtectedText(inputText));[m
+[32m+[m[32m        String result = ProtectedTextProcessor.transformOutsideMarkdownCode([m
+[32m+[m[32m                inputText,[m
+[32m+[m[32m                segment -> cleanUnprotectedText(segment, tier, changes, shouldCapitalize.getAndSet(false))[m
+[32m+[m[32m        );[m
+[32m+[m
+[32m+[m[32m        if (changes.isEmpty()) {[m
+[32m+[m[32m            changes.add("[aggressiveness=" + tier + "] 未检测到可删除的填充语");[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        int tokensAfter = TokenCounter.count(result);[m
+[32m+[m
+[32m+[m[32m        StepResult step = new StepResult();[m
+[32m+[m[32m        step.setRuleName(getRuleName());[m
+[32m+[m[32m        step.setRuleLevel(getRuleLevel());[m
+[32m+[m[32m        step.setInputText(inputText);[m
+[32m+[m[32m        step.setOutputText(result);[m
+[32m+[m[32m        step.setTokensBefore(tokensBefore);[m
+[32m+[m[32m        step.setTokensAfter(tokensAfter);[m
+[32m+[m[32m        step.setTokensSaved(tokensBefore - tokensAfter);[m
+[32m+[m[32m        step.setChanges(changes);[m
+[32m+[m[32m        return step;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private boolean startsOutsideProtectedText(String inputText) {[m
+[32m+[m[32m        List<ProtectedTextProcessor.Segment> segments = ProtectedTextProcessor.splitIntoSegments(inputText);[m
+[32m+[m[32m        return !segments.isEmpty() && !segments.get(0).isProtectedSegment();[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    private String cleanUnprotectedText(String text, String tier, List<String> changes, boolean capitalize) {[m
+[32m+[m[32m        String result = text;[m
+ [m
+[31m-        // ── 1. Opening cleaner: loop until no new matches ─────────────[m
+[31m-        // Handles stacked greetings like "Hello! Hi there! Please..."[m
+         boolean progress = true;[m
+         while (progress) {[m
+             progress = false;[m
+ [m
+[31m-            // LOW patterns — always applied[m
+             for (String pat : PATTERNS_LOW) {[m
+                 String before = result;[m
+                 result = tryRemoveOpener(result, pat, tier, "删除强寒暄", changes);[m
+                 if (!result.equals(before)) progress = true;[m
+             }[m
+ [m
+[31m-            // MEDIUM patterns — applied when tier is MEDIUM or HIGH[m
+             if (!tier.equals("LOW")) {[m
+                 for (String pat : PATTERNS_MEDIUM) {[m
+                     String before = result;[m
+[36m@@ -167,7 +140,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+                 }[m
+             }[m
+ [m
+[31m-            // HIGH opener patterns — applied only when tier is HIGH[m
+             if (tier.equals("HIGH")) {[m
+                 for (String pat : PATTERNS_HIGH_OPENERS) {[m
+                     String before = result;[m
+[36m@@ -177,8 +149,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+             }[m
+         }[m
+ [m
+[31m-        // ── 2. HIGH: remove mid-text filler words ─────────────────────[m
+[31m-        // Match filler only as a whole word flanked by whitespace.[m
+         if (tier.equals("HIGH")) {[m
+             for (String filler : FILLER_WORDS) {[m
+                 Pattern p = Pattern.compile([m
+[36m@@ -193,8 +163,6 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+             }[m
+         }[m
+ [m
+[31m-        // ── 3. Closing filler removal ─────────────────────────────────[m
+[31m-        // Build cumulative closing pattern list based on tier.[m
+         List<String> activeClosing = new ArrayList<>();[m
+         for (String p : CLOSING_LOW) activeClosing.add(p);[m
+         if (!tier.equals("LOW")) {[m
+[36m@@ -218,37 +186,15 @@[m [mpublic class FillerRemovalRule implements Rule {[m
+             }[m
+         }[m
+ [m
+[31m-        // Clean up double spaces left after closing removal[m
+         result = result.replaceAll("[ \\t]{2,}", " ").strip();[m
+ [m
+[31m-        // ── 4. Capitalise first letter after all cleaning ─────────────[m
+[31m-        if (!result.isEmpty()) {[m
+[32m+[m[32m        if (capitalize && !result.isEmpty()) {[m
+             result = Character.toUpperCase(result.charAt(0)) + result.substring(1);[m
+         }[m
+ [m
+[31m-        if (changes.isEmpty()) {[m
+[31m-            changes.add("[aggressiveness=" + tier + "] 未检测到可删除的填充语");[m
+[31m-        }[m
+[31m-[m
+[31m-        int tokensAfter = TokenCounter.count(result);[m
+[31m-[m
+[31m-        StepResult step = new StepResult();[m
+[31m-        step.setRuleName(getRuleName());[m
+[31m-        step.setRuleLevel(getRuleLevel());[m
+[31m-        step.setInputText(inputText);[m
+[31m-        step.setOutputText(result);[m
+[31m-        step.setTokensBefore(tokensBefore);[m
+[31m-        step.setTokensAfter(tokensAfter);[m
+[31m-        step.setTokensSaved(tokensBefore - tokensAfter);[m
+[31m-        step.setChanges(changes);[m
+[31m-        return step;[m
+[32m+[m[32m        return result;[m
+     }[m
+ [m
+[31m-    /**[m
+[31m-     * Try to remove a single leading pattern match.[m
+[31m-     * Returns the updated string (unchanged if pattern doesn't match).[m
+[31m-     * Logs the removal to {@code changes} if something was removed.[m
+[31m-     */[m
+     private String tryRemoveOpener(String text, String patStr, String tier,[m
+                                    String label, List<String> changes) {[m
+         Pattern p = Pattern.compile(patStr, Pattern.CASE_INSENSITIVE);[m
+[1mdiff --git a/src/main/resources/application.properties b/src/main/resources/application.properties[m
+[1mindex 763c78b..501f9fc 100644[m
+[1m--- a/src/main/resources/application.properties[m
+[1m+++ b/src/main/resources/application.properties[m
+[36m@@ -11,4 +11,4 @@[m [manthropic.api.base-url=https://api.anthropic.com[m
+ anthropic.model=claude-opus-4-6[m
+ [m
+ # OPENAI_API_KEY[m
+[31m-openai.api.key=${OPENAI_API_KEY}[m
+\ No newline at end of file[m
+[32m+[m[32mopenai.api.key=${OPENAI_API_KEY:}[m
+[1mdiff --git a/src/main/resources/static/app.js b/src/main/resources/static/app.js[m
+[1mindex 4b8d764..10045f9 100644[m
+[1m--- a/src/main/resources/static/app.js[m
+[1m+++ b/src/main/resources/static/app.js[m
+[36m@@ -23,8 +23,8 @@[m [mconst state = {[m
+     outputFormatDeduplicator: { enabled: true, params: {} },[m
+     constraintDeduplicator: { enabled: true, params: {} },[m
+     instructionConflictDetector: { enabled: true, params: {} },[m
+[31m-    sentenceBudget:         { enabled: true,  params: { maxSentences: 3 } },[m
+[31m-    lengthControl:          { enabled: true,  params: { maxWords: 50 } },[m
+[32m+[m[32m    sentenceBudget:         { enabled: false, params: { maxSentences: 3 } },[m
+[32m+[m[32m    lengthControl:          { enabled: false, params: { maxWords: 50 } },[m
+     formatControl:          { enabled: true,  params: {} },[m
+   },[m
+   result: null,[m
+[36m@@ -325,6 +325,12 @@[m [mfunction initUI() {[m
+     cb.addEventListener('change', () => toggleRule(cb.dataset.rule, cb.checked));[m
+   });[m
+ [m
+[32m+[m[32m  Object.entries(state.rules).forEach(([ruleId, cfg]) => {[m
+[32m+[m[32m    const card = $(`rcard-${ruleId}`);[m
+[32m+[m[32m    if (card) card.classList.toggle('disabled', !cfg.enabled);[m
+[32m+[m[32m  });[m
+[32m+[m[32m  updateStrategyCount();[m
+[32m+[m
+   // Info buttons[m
+   document.querySelectorAll('.info-btn').forEach(btn => {[m
+     const ruleId = btn.getAttribute('onclick').match(/'([^']+)'/)?.[1];[m
+[36m@@ -378,7 +384,10 @@[m [mfunction toggleRule(ruleId, enabled) {[m
+   state.rules[ruleId].enabled = enabled;[m
+   const card = $(`rcard-${ruleId}`);[m
+   if (card) card.classList.toggle('disabled', !enabled);[m
+[31m-  // Update strategy count display in middle column[m
+[32m+[m[32m  updateStrategyCount();[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mfunction updateStrategyCount() {[m
+   const total   = Object.keys(state.rules).length;[m
+   const active  = Object.values(state.rules).filter(r => r.enabled).length;[m
+   const el = $('strategyCount');[m
+[1mdiff --git a/src/main/resources/static/index.html b/src/main/resources/static/index.html[m
+[1mindex 5c1ff14..7780b60 100644[m
+[1m--- a/src/main/resources/static/index.html[m
+[1m+++ b/src/main/resources/static/index.html[m
+[36m@@ -409,7 +409,7 @@[m
+             <div class="rule-row1">[m
+               <div class="rule-row1-left">[m
+                 <label class="toggle">[m
+[31m-                  <input type="checkbox" class="rule-toggle" data-rule="sentenceBudget" checked />[m
+[32m+[m[32m                  <input type="checkbox" class="rule-toggle" data-rule="sentenceBudget" />[m
+                   <span class="toggle-track"></span>[m
+                 </label>[m
+                 <span class="rule-name">Sentence Budget</span>[m
+[36m@@ -433,7 +433,7 @@[m
+             <div class="rule-row1">[m
+               <div class="rule-row1-left">[m
+                 <label class="toggle">[m
+[31m-                  <input type="checkbox" class="rule-toggle" data-rule="lengthControl" checked />[m
+[32m+[m[32m                  <input type="checkbox" class="rule-toggle" data-rule="lengthControl" />[m
+                   <span class="toggle-track"></span>[m
+                 </label>[m
+                 <span class="rule-name">Length Control</span>[m

@@ -17,6 +17,9 @@
 - 当前版本：v1.6.0
 - 当前阶段：Quoted Text Protection 已加入 `ProtectedTextProcessor`；Page 3 Token Analysis 已简化为纯文本最终对比，避免旧 diff 高亮在 quoted text、重复短语、局部替换场景下造成误导。
 - 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）
+- Frontend default update: Sentence Budget and Length Control remain registered and visible, but default to disabled because they are hard truncation rules. Initial UI count is now 13 of 15 enabled; users can manually enable either rule when intentional sentence-count or word-budget truncation is desired.
+- Safety update: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.
+- Quality Check hardening: `/api/compare` validates required request fields before use and parses model scoring JSON with Jackson `ObjectMapper`.
 - 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护、Instruction Conflict Detector 升级等方向。
 
 ---

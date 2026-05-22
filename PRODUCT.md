@@ -22,6 +22,8 @@
 
 ## 结构控制 — 控制 prompt 整体的长度和格式
 
+Protected text note: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.
+
 | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
 |---------|---------|---------|------|------|---------|
 | 长度限制 | Length Control | 超过设定字数上限时作为最终兜底规则自动截断 | 结构控制 | 第二阶段 | 待升级 |
@@ -31,6 +33,8 @@
 | 输出约束去重 | Constraint Deduplicator | 删除语义重复的输出约束，例如简洁、详细、一步步、简单易懂、例子要求；每类约束保留第一次出现的句子，删除后续重复项 | 结构控制 | 第二阶段 | 已完成 |
 | 指令冲突检测 | Instruction Conflict Detector | 检测互相冲突的输出要求，例如简洁 vs 详细、单句回答 vs 分步骤解释、JSON vs Markdown；当前版本只检测并提示，不自动修改 prompt | 结构控制 | 第二阶段 | 部分完成 |
 | 模板骨架压缩 | Prompt Skeleton Compressor | 压缩结构化 prompt 的模板标题，减少模板本身的 token 消耗 | 结构控制 | 第二阶段 | 未完成 |
+
+Sentence Budget and Length Control remain implemented, registered, and visible in the UI, but they are disabled by default because they are hard truncation rules. Users can manually enable them when they intentionally want sentence-count or word-budget truncation. Their backend logic is still simple hard truncation and is not yet protected-text-aware.
 
 当前 detector 已经能识别三类 conflict pairs：`CONCISE` vs `DETAILED`、`ONE_SENTENCE` vs `STEP_BY_STEP`、`JSON` vs `MARKDOWN`。它和 Constraint Deduplicator 的关系是：ConstraintDeduplicatorRule 先清理重复约束，InstructionConflictDetectorRule 再检测剩余约束之间的潜在冲突。当前没有自动 resolver，避免误改用户意图。
 

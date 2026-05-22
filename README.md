@@ -100,6 +100,8 @@ The built-in generator produces "dirty" prompts — intentionally verbose, polit
 
 Current rule count: 15.
 
+Sentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.
+
 ### Pipeline Visualization
 
 Every optimization run produces a full audit trail. The frontend renders each rule's execution as a step card showing exactly what text went in, what came out, which specific phrases were removed or replaced, and how many tokens were saved. This makes the pipeline transparent and debuggable.
@@ -438,7 +440,7 @@ Current scope: fenced code blocks using triple backticks, inline code wrapped in
 
 Quoted text protection prevents optimization rules from modifying user-provided quoted examples, source sentences, or quoted phrases. It supports simple escaped quotes, avoids treating apostrophes in words such as `Don't` as quote delimiters, and deliberately leaves unclosed quotes unprotected so later normal text is not swallowed by a mistaken protected region. This is a safety-layer upgrade, not a separate optimization rule.
 
-Current protected rules: `CaseNormalizerRule`, `StructureMinimizerRule`, `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, `PunctuationNormalizerRule`, `NumberNormalizerRule`, `SemanticCompressorRule`, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`.
+Current protected rules: `FillerRemovalRule`, `CaseNormalizerRule`, `StructureMinimizerRule`, `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, `PunctuationNormalizerRule`, `NumberNormalizerRule`, `SemanticCompressorRule`, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`.
 
 Out of scope: Markdown tables, JSON-like blocks outside fenced code, and custom delimiters.
 
@@ -494,11 +496,15 @@ Skips Markdown fenced code blocks, inline code, and quoted text through `Protect
 
 Limits the prompt by maximum sentence count before word-budget truncation. If the prompt exceeds `maxSentences` (default: 3), it keeps the first N complete sentences and appends an ellipsis. This rule runs before Length Control.
 
+Frontend default: disabled. Enable it manually when intentional sentence-count truncation is desired. The current backend implementation remains a simple hard truncation rule and is not yet protected-text-aware.
+
 ---
 
 #### 14. Length Control
 
 Acts as the final hard word-budget guard. If the prompt still exceeds `maxWords` (default: 50) after earlier optimization rules, it truncates the text at a word boundary and appends `...`.
+
+Frontend default: disabled. Enable it manually when intentional word-budget truncation is desired. The current backend implementation remains a simple hard truncation rule and is not yet protected-text-aware.
 
 ---
 
@@ -938,7 +944,7 @@ in the UI.
 
 v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk Level 1 transformation rules themselves. v1.6.0 extends the same shared safety layer to quoted text. This is implemented as `ProtectedTextProcessor`, not as a separate frontend rule card or normal pipeline rule.
 
-The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.
+The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. `FillerRemovalRule` now uses the same protected text layer for social-filler cleanup. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.
 
 Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, and curly single quotes. It is meant to preserve user-provided examples, source sentences, and quoted phrases such as `"in order to make a decision"` while still allowing surrounding natural-language text to be optimized.
 

@@ -1,5 +1,7 @@
 package com.betterprompt.betterpromptbyandyy2.api;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.betterprompt.betterpromptbyandyy2.model.QualityComparisonResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -26,17 +28,26 @@ import java.util.concurrent.CompletableFuture;
 public class QualityComparisonController {
 
     private static final String OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${openai.api.key}")
     private String openaiApiKey;
 
     @PostMapping("/compare")
     public ResponseEntity<?> compare(@RequestBody Map<String, Object> body) {
+        CompareRequest request = validateRequest(body);
+        if (request.error() != null) {
+            return ResponseEntity.badRequest().body(Map.of("error", request.error()));
+        }
+        if (!isOpenAiApiKeyConfigured()) {
+            return ResponseEntity.status(500).body(Map.of("error", "OPENAI_API_KEY is not configured"));
+        }
+
         try {
-            String originalPrompt  = (String) body.get("originalPrompt");
-            String optimizedPrompt = (String) body.get("optimizedPrompt");
-            int tokensBefore = ((Number) body.get("tokensBefore")).intValue();
-            int tokensAfter  = ((Number) body.get("tokensAfter")).intValue();
+            String originalPrompt  = request.originalPrompt();
+            String optimizedPrompt = request.optimizedPrompt();
+            int tokensBefore = request.tokensBefore();
+            int tokensAfter  = request.tokensAfter();
 
             HttpClient client = HttpClient.newHttpClient();
 
@@ -94,14 +105,15 @@ public class QualityComparisonController {
 
             String scoreContent    = callChat(client, system, userMsg);
             String scoreJson       = extractJsonObject(scoreContent);
+            JsonNode scoreRoot      = objectMapper.readTree(scoreJson);
 
-            int relevanceBefore = extractIntField(scoreJson, "relevanceBefore");
-            int relevanceAfter  = extractIntField(scoreJson, "relevanceAfter");
-            int densityBefore   = extractIntField(scoreJson, "densityBefore");
-            int densityAfter    = extractIntField(scoreJson, "densityAfter");
-            int clarityBefore   = extractIntField(scoreJson, "clarityBefore");
-            int clarityAfter    = extractIntField(scoreJson, "clarityAfter");
-            String naturalSummary = extractStringField(scoreJson, "naturalSummary");
+            int relevanceBefore = readScore(scoreRoot, "relevanceBefore", 5);
+            int relevanceAfter  = readScore(scoreRoot, "relevanceAfter", 5);
+            int densityBefore   = readScore(scoreRoot, "densityBefore", 5);
+            int densityAfter    = readScore(scoreRoot, "densityAfter", 5);
+            int clarityBefore   = readScore(scoreRoot, "clarityBefore", 5);
+            int clarityAfter    = readScore(scoreRoot, "clarityAfter", 5);
+            String naturalSummary = scoreRoot.path("naturalSummary").asText("");
 
             int originalScore  = (int) Math.round((relevanceBefore + densityBefore + clarityBefore) / 3.0);
             int optimizedScore = (int) Math.round((relevanceAfter  + densityAfter  + clarityAfter)  / 3.0);
@@ -156,6 +168,72 @@ public class QualityComparisonController {
     }
 
     // ── HTTP helper ──────────────────────────────────────────────────────────
+
+    private CompareRequest validateRequest(Map<String, Object> body) {
+        if (body == null) {
+            return CompareRequest.error("Request body is required");
+        }
+
+        Object originalPrompt = body.get("originalPrompt");
+        if (!(originalPrompt instanceof String original) || original.isBlank()) {
+            return CompareRequest.error("originalPrompt must be a non-blank string");
+        }
+
+        Object optimizedPrompt = body.get("optimizedPrompt");
+        if (!(optimizedPrompt instanceof String optimized) || optimized.isBlank()) {
+            return CompareRequest.error("optimizedPrompt must be a non-blank string");
+        }
+
+        Object tokensBefore = body.get("tokensBefore");
+        if (!(tokensBefore instanceof Number before) || before.intValue() <= 0) {
+            return CompareRequest.error("tokensBefore must be a number greater than 0");
+        }
+
+        Object tokensAfter = body.get("tokensAfter");
+        if (!(tokensAfter instanceof Number after) || after.intValue() <= 0) {
+            return CompareRequest.error("tokensAfter must be a number greater than 0");
+        }
+
+        return new CompareRequest(original, optimized, before.intValue(), after.intValue(), null);
+    }
+
+    private boolean isOpenAiApiKeyConfigured() {
+        return openaiApiKey != null
+                && !openaiApiKey.isBlank()
+                && !openaiApiKey.contains("${")
+                && !openaiApiKey.equalsIgnoreCase("null");
+    }
+
+    private int readScore(JsonNode root, String field, int defaultValue) {
+        JsonNode node = root.path(field);
+        if (node.isNumber()) {
+            return clampScore((int) Math.round(node.asDouble()));
+        }
+        if (node.isTextual()) {
+            try {
+                return clampScore((int) Math.round(Double.parseDouble(node.asText().trim())));
+            } catch (Exception ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
+    }
+
+    private int clampScore(int score) {
+        return Math.max(1, Math.min(10, score));
+    }
+
+    private record CompareRequest(
+            String originalPrompt,
+            String optimizedPrompt,
+            int tokensBefore,
+            int tokensAfter,
+            String error
+    ) {
+        private static CompareRequest error(String error) {
+            return new CompareRequest(null, null, 0, 0, error);
+        }
+    }
 
     private String callChat(HttpClient client, String system, String user) throws Exception {
         String requestBody = buildRequestBody(system, user);
@@ -225,30 +303,6 @@ public class QualityComparisonController {
             i++;
         }
         return i;
-    }
-
-    /** Extracts the string value of a top-level JSON string field by name. */
-    private String extractStringField(String json, String field) {
-        int idx = json.indexOf("\"" + field + "\"");
-        if (idx < 0) return "";
-        int colon = json.indexOf(':', idx);
-        if (colon < 0) return "";
-        int start = json.indexOf('"', colon + 1) + 1;
-        if (start <= 0) return "";
-        int end = jsonStringEnd(json, start);
-        return unescJson(json.substring(start, end));
-    }
-
-    /** Extracts the integer value of a top-level numeric JSON field by name. */
-    private int extractIntField(String json, String field) {
-        int idx = json.indexOf("\"" + field + "\"");
-        if (idx < 0) return 5;
-        int colon = json.indexOf(':', idx);
-        int start = colon + 1;
-        while (start < json.length() && (json.charAt(start) == ' ' || json.charAt(start) == '\t')) start++;
-        int end = start;
-        while (end < json.length() && Character.isDigit(json.charAt(end))) end++;
-        return (end > start) ? Integer.parseInt(json.substring(start, end)) : 5;
     }
 
     // ── JSON string escape / unescape ────────────────────────────────────────

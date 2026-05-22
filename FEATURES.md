@@ -175,6 +175,7 @@
 
 **当前接入规则：**
 - `CaseNormalizerRule`
+- `FillerRemovalRule`
 - `StructureMinimizerRule`
 - `DuplicateSentenceRemoverRule`
 - `DuplicatePhraseReducerRule`
@@ -221,6 +222,8 @@
 ## 二、Level 1 优化规则
 
 ### 2.1 FillerRemovalRule
+
+Protected text: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are preserved while social filler outside protected regions can still be removed.
 ✅ 已完成并测试（代码注释标注为"real algorithm"）
 
 合并自原 InputCleanerRule（开头清理）和 RedundancySuppressorRule（结尾清理），统一由 `aggressiveness` 参数控制。
@@ -899,6 +902,8 @@ actually
 ---
 
 ### 3.4 SentenceBudgetRule
+
+Frontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want sentence-count hard truncation. It is not protected-text-aware yet and will be upgraded later.
 ✅ 已完成并测试
 
 **功能说明：**
@@ -943,6 +948,8 @@ actually
 ---
 
 ### 3.5 LengthControlRule
+
+Frontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want word-budget hard truncation. It is not protected-text-aware yet and will be upgraded later.
 ✅ 已实现（real algorithm）
 
 **参数**：`maxWords`（int，默认 50；若传入 ≤ 0 则重置为 50）
@@ -1395,13 +1402,13 @@ Page 2 才是详细 pipeline audit trail：每个 rule 的 before / after、chan
 
 **状态管理**（`state` 对象，全局单例）：
 - `state.prompt`：当前 textarea 内容
-- `state.rules`：8 条规则的 enabled 和 params 配置
+- `state.rules`：15 条规则的 enabled 和 params 配置；Sentence Budget 和 Length Control 保持注册和显示，但前端默认 disabled
 - `state.result`：最近一次 optimize 的完整响应
 - `state.currentPage`：当前页码（1/2/3/4）
 - `state.completedPages`：已解锁的页码集合（Set）；Page 4 在点击 "Run Quality Check" 时写入
 
 **ℹ 弹窗系统**（`showModal` / `closeModal`）：
-- 所有 8 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目
+- 所有 15 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目
 - 弹窗内容结构：What it does → Parameters（有参数的规则）→ Example（Before/After）→ Planned improvements
 - 关闭方式：点击 `×` 按钮、点击遮罩层（`onclick="closeModal()"`）、按 `Escape` 键
 - 打开时 `document.body.style.overflow = 'hidden'` 禁止背景滚动；关闭时恢复

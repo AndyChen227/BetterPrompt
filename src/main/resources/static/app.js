@@ -23,8 +23,8 @@ const state = {
     outputFormatDeduplicator: { enabled: true, params: {} },
     constraintDeduplicator: { enabled: true, params: {} },
     instructionConflictDetector: { enabled: true, params: {} },
-    sentenceBudget:         { enabled: true,  params: { maxSentences: 3 } },
-    lengthControl:          { enabled: true,  params: { maxWords: 50 } },
+    sentenceBudget:         { enabled: false, params: { maxSentences: 3 } },
+    lengthControl:          { enabled: false, params: { maxWords: 50 } },
     formatControl:          { enabled: true,  params: {} },
   },
   result: null,
@@ -325,6 +325,12 @@ function initUI() {
     cb.addEventListener('change', () => toggleRule(cb.dataset.rule, cb.checked));
   });
 
+  Object.entries(state.rules).forEach(([ruleId, cfg]) => {
+    const card = $(`rcard-${ruleId}`);
+    if (card) card.classList.toggle('disabled', !cfg.enabled);
+  });
+  updateStrategyCount();
+
   // Info buttons
   document.querySelectorAll('.info-btn').forEach(btn => {
     const ruleId = btn.getAttribute('onclick').match(/'([^']+)'/)?.[1];
@@ -378,7 +384,10 @@ function toggleRule(ruleId, enabled) {
   state.rules[ruleId].enabled = enabled;
   const card = $(`rcard-${ruleId}`);
   if (card) card.classList.toggle('disabled', !enabled);
-  // Update strategy count display in middle column
+  updateStrategyCount();
+}
+
+function updateStrategyCount() {
   const total   = Object.keys(state.rules).length;
   const active  = Object.values(state.rules).filter(r => r.enabled).length;
   const el = $('strategyCount');
