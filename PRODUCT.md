@@ -6,7 +6,7 @@
 
 | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
 |---------|---------|---------|------|------|---------|
-| 填充语删除 | Filler Removal | 删除 prompt 中的社交性填充语：开头问候语、礼貌开头、中间 filler 词、结尾客套话，可按力度档位（LOW/MID/HIGH）控制清理范围 | 输入优化 | 第一阶段 | 待升级 |
+| 填充语删除 | Filler Removal | 删除 prompt 中的社交性填充语：开头问候语、礼貌开头、中间 filler 词、结尾客套话，可按力度档位（LOW/MID/HIGH）控制清理范围；已接入 `ProtectedTextProcessor` 保护 code / inline code / quoted text | 输入优化 | 第一阶段 | 已完成，语料库待升级 |
 | 任务识别 | Task Analyzer | 自动判断这个 prompt 是在问什么类型的问题 | 输入优化 | 第一阶段 | 待升级 |
 | 啰嗦文字替换 | Semantic Compressor | 把常见的冗长表述转换成更简短的表达 | 输入优化 | 第一阶段 | 待升级 |
 | 空白清理 | Structure Minimizer | 删除多余的空行和空格 | 输入优化 | 第一阶段 | 已完成 |
@@ -22,19 +22,19 @@
 
 ## 结构控制 — 控制 prompt 整体的长度和格式
 
-Protected text note: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.
+Protected text note: `FillerRemovalRule` is now also connected to the shared `ProtectedTextProcessor` safety layer, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.
 
 | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
 |---------|---------|---------|------|------|---------|
-| 长度限制 | Length Control | 超过设定字数上限时作为最终兜底规则自动截断 | 结构控制 | 第二阶段 | 待升级 |
+| 长度限制 | Length Control | 超过设定字数上限时作为最终兜底规则自动截断 | 结构控制 | 第二阶段 | 已完成，但默认关闭 |
 | 格式压缩 | Format Control | 把格式指令换成更短的符号表示，并通过 `ProtectedTextProcessor` 避免误改 fenced code blocks、inline code 和 quoted text | 结构控制 | 第二阶段 | 部分完成 |
-| 句子数量限制 | Sentence Budget | 按最大句子数限制 prompt 长度，超过设定句数时自动截断 | 结构控制 | 第二阶段 | 已完成 |
+| 句子数量限制 | Sentence Budget | 按最大句子数限制 prompt 长度，超过设定句数时自动截断 | 结构控制 | 第二阶段 | 已完成，但默认关闭 |
 | 输出格式去重 | Output Format Deduplicator | 去除重复的输出格式要求，例如重复的列表、表格、JSON、Markdown 或代码块格式要求，保留每种格式第一次出现的要求 | 结构控制 | 第二阶段 | 已完成 |
 | 输出约束去重 | Constraint Deduplicator | 删除语义重复的输出约束，例如简洁、详细、一步步、简单易懂、例子要求；每类约束保留第一次出现的句子，删除后续重复项 | 结构控制 | 第二阶段 | 已完成 |
 | 指令冲突检测 | Instruction Conflict Detector | 检测互相冲突的输出要求，例如简洁 vs 详细、单句回答 vs 分步骤解释、JSON vs Markdown；当前版本只检测并提示，不自动修改 prompt | 结构控制 | 第二阶段 | 部分完成 |
 | 模板骨架压缩 | Prompt Skeleton Compressor | 压缩结构化 prompt 的模板标题，减少模板本身的 token 消耗 | 结构控制 | 第二阶段 | 未完成 |
 
-Sentence Budget and Length Control remain implemented, registered, and visible in the UI, but they are disabled by default because they are hard truncation rules. Users can manually enable them when they intentionally want sentence-count or word-budget truncation. Their backend logic is still simple hard truncation and is not yet protected-text-aware.
+Sentence Budget and Length Control are powerful but destructive hard truncation tools, so they are now default-disabled and intended for manual use. They remain implemented, registered, and visible in the UI; their backend logic is still simple hard truncation and is not yet protected-text-aware.
 
 当前 detector 已经能识别三类 conflict pairs：`CONCISE` vs `DETAILED`、`ONE_SENTENCE` vs `STEP_BY_STEP`、`JSON` vs `MARKDOWN`。它和 Constraint Deduplicator 的关系是：ConstraintDeduplicatorRule 先清理重复约束，InstructionConflictDetectorRule 再检测剩余约束之间的潜在冲突。当前没有自动 resolver，避免误改用户意图。
 
@@ -54,7 +54,7 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 
 | 模块 | 当前状态 | 下一步升级方向 |
 |------|----------|----------------|
-| Filler Removal | 固定规则 | 大规模本地 filler corpus |
+| Filler Removal | 固定规则 + protected text safety | 大规模本地 filler corpus |
 | Case Normalizer | 基础全大写修复 | 专有名词 / 缩写保护 |
 | Task Analyzer | 关键词分类 | 更大本地关键词库 + 多标签分类 |
 | Semantic Compressor | 固定 phrase table | 大规模 verbose-to-concise phrase pairs |
@@ -66,8 +66,8 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Output Format Deduplicator | 固定格式 pattern | 更多格式类型和 paraphrase |
 | Constraint Deduplicator | 固定 patterns | 本地 constraint expression corpus |
 | Instruction Conflict Detector | detect-only | severity scoring + suggestion-only resolver + conflict pattern corpus |
-| Sentence Budget | 保留前 N 句 | importance-aware sentence selection |
-| Length Control | hard truncate | importance-aware trimming |
+| Sentence Budget | 保留前 N 句，默认关闭 | protected-text-aware + importance-aware sentence selection |
+| Length Control | hard truncate，默认关闭 | protected-text-aware + importance-aware trimming |
 | Format Control | fixed replacements | implicit format intent + no-markdown/no-code detection |
 | Protected Text Safety Layer | code block / inline code / quoted text | JSON-like blocks / Markdown tables |
 | Prompt Skeleton Compressor | 未实现 | 未来 Level 2 rule |

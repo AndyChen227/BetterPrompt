@@ -14,13 +14,13 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.6.0
-- 当前阶段：Quoted Text Protection 已加入 `ProtectedTextProcessor`；Page 3 Token Analysis 已简化为纯文本最终对比，避免旧 diff 高亮在 quoted text、重复短语、局部替换场景下造成误导。
+- 当前版本：v1.6.1
+- 当前阶段：完成 protected filler removal、默认关闭 hard truncation rules、Quality Check robustness patch；Page 3 Token Analysis 继续使用纯文本最终对比。
 - 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）
-- Frontend default update: Sentence Budget and Length Control remain registered and visible, but default to disabled because they are hard truncation rules. Initial UI count is now 13 of 15 enabled; users can manually enable either rule when intentional sentence-count or word-budget truncation is desired.
-- Safety update: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are protected from filler removal.
-- Quality Check hardening: `/api/compare` validates required request fields before use and parses model scoring JSON with Jackson `ObjectMapper`.
-- 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护、Instruction Conflict Detector 升级等方向。
+- 默认启用规则数：前端默认 13/15 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
+- Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
+- Quality Check hardening：`/api/compare` validates request fields before casting，缺失 `OPENAI_API_KEY` 返回清晰错误，并使用 Jackson `ObjectMapper` / `JsonNode` 解析评分 JSON。
+- 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护、Instruction Conflict Detector 升级，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
 
 ---
 
@@ -232,7 +232,7 @@
 - `RuleRegistryConfig` 中 Level 1 执行顺序更新为：`FillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`
 - 前端同步新增 `caseNormalizer` 配置、`RULE_ORDER`、`RULE_LEVEL`、`RULE_INFO`
 - `index.html` 新增 Case Normalizer 规则卡片
-- Level 1 UI 规则数量从 7 rules 更新为 8 rules
+- Level 1 UI 规则数量从 7 项更新为 8 项
 
 验证：
 - 输入：`PLEASE EXPLAIN HOW ARRAYS WORK. GIVE ONE EXAMPLE.`
@@ -257,7 +257,7 @@
 - `RuleRegistryConfig` 中 Level 1 执行顺序更新为：`DuplicateSentenceRemoverRule → DuplicatePhraseReducerRule → PunctuationNormalizerRule`
 - 前端同步新增 `duplicatePhraseReducer` 配置、`RULE_ORDER`、`RULE_LEVEL`、`RULE_INFO`
 - `index.html` 新增 Duplicate Phrase Reducer 规则卡片
-- Level 1 UI 规则数量从 8 rules 更新为 9 rules
+- Level 1 UI 规则数量从 8 项更新为 9 项
 
 验证：
 - 输入：`Explain this step by step step by step.`
@@ -448,6 +448,20 @@
 - 真正的逐 rule 变化仍可在 Page 2 查看。
 
 状态：v1.6.0 完成 quoted text safety layer 升级，并将 Page 3 定位为最终 Token Analysis 总结视图。
+
+---
+
+### ✅ v1.6.1 — Rule Defaults & Robustness Patch
+
+产出：
+- Sentence Budget and Length Control now default to disabled in frontend.
+- 两条 hard truncation rules 仍保留在 `RuleRegistryConfig`，仍在 UI 中可见，用户需要句子数或词数硬截断时可手动启用。
+- `FillerRemovalRule` now respects `ProtectedTextProcessor`，preserving Markdown fenced code blocks、inline code、quoted text while still removing filler outside protected regions.
+- `QualityComparisonController` now validates request fields before casting and uses Jackson `ObjectMapper` / `JsonNode` for scoring JSON parsing with safe score reading and clamping.
+- 文档清理为当前 15-rule architecture，并明确前端默认 13/15 active rules。
+- `SentenceBudgetRule` 和 `LengthControlRule` backend logic intentionally unchanged；仍是 simple hard truncation rules，未来再做 protected-text-aware / importance-aware upgrades。
+
+状态：v1.6.1 是 patch/stability update，未新增 rule，未改变 `RuleRegistryConfig` 注册顺序。
 
 ---
 

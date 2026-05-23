@@ -45,6 +45,7 @@ This project models the optimization process as a **configurable pipeline of dis
 **Page 1 — Input & Configuration**
 - Paste or generate a prompt in the left column
 - Configure which rules to run and at what aggressiveness level in the right column
+- Shows all 15 rules; 13 start active, while Sentence Budget and Length Control require manual enabling
 - Level 1 rules (input processing) are visually distinguished from Level 2 rules (output control)
 - Real-time word count feedback on the prompt textarea
 
@@ -64,6 +65,8 @@ This project models the optimization process as a **configurable pipeline of dis
 
 **Page 4 — Quality Check**
 - Side-by-side display of ChatGPT's responses to the original and optimized prompts
+- Request validation returns clear JSON errors for missing/invalid fields or missing `OPENAI_API_KEY`
+- Scoring JSON parsing uses Jackson `ObjectMapper` / `JsonNode` with safe score clamping
 - Three-dimension scoring: Relevance, Information Density, Clarity (each 1–10, strict rubric)
 - Per-dimension progress bars with colour coding (green ≥7 / yellow ≥5 / red <5)
 - Token Efficiency Gain: quantifies optimization as `(quality/token after − quality/token before) / efficiency before × 100%`
@@ -98,9 +101,9 @@ The built-in generator produces "dirty" prompts — intentionally verbose, polit
 | 14 | Length Control | Level 2 | `maxWords` (integer) |
 | 15 | Format Control | Level 2 | — |
 
-Current rule count: 15.
+Current rule count: 15. Default active rules in the frontend: 13 of 15.
 
-Sentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.
+Sentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI, are sent as `enabled=false` unless changed, and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.
 
 ### Pipeline Visualization
 
@@ -285,6 +288,8 @@ These rules run first and operate on the raw input prompt. Their job is to strip
 #### 1. Filler Removal
 
 Removes social filler from prompts across all positions: greetings at the start, polite openers, mid-text filler words, and closing remarks at the end. Controlled by the `aggressiveness` parameter, mapped to three tiers:
+
+Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`, so quoted examples such as `"thanks in advance"` remain unchanged while filler outside protected regions can still be removed.
 
 | Tier | Range | Opening removed | Closing remarks removed |
 |------|-------|-----------------|------------------------|
@@ -888,6 +893,7 @@ Open `http://localhost:8080` in your browser.
 - [x] v1.5.8 — ConstraintDeduplicatorRule (remove repeated output constraints before sentence/length budgets)
 - [x] v1.5.9 — InstructionConflictDetectorRule (diagnose conflicting output instructions without rewriting the prompt)
 - [x] v1.6.0 — Quoted Text Protection and Page 3 Token Analysis display simplification
+- [x] v1.6.1 — Rule defaults and robustness patch: protected filler removal, hard truncation rules default-disabled, and safer Quality Check request/JSON handling
 
 Future upgrade candidates:
 

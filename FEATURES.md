@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.6.0
+# BetterPrompt 功能清单 v1.6.1
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -17,6 +17,8 @@
 | 前端 UI | 5 | 5 | 0 | 0 |
 | 质量对比（Quality Check） | 6 | 6 | 0 | 0 |
 | **合计** | **36** | **29** | **7** | **0** |
+
+当前规则架构保持 15 rules。前端默认启用 13/15 rules；`SentenceBudgetRule` 和 `LengthControlRule` 已实现但默认关闭，避免普通优化流程意外 hard truncation，用户可手动启用。
 
 ---
 
@@ -215,7 +217,7 @@
 - `FormatControlRuleTest`
 - Focused protected Markdown regression suite passes
 - `mvn -DskipTests compile` passes
-- Full `mvn test` is blocked by the existing Spring context test requiring `OPENAI_API_KEY`; unrelated to protected text
+- Full `mvn test` passes after `OPENAI_API_KEY` fallback and compare-endpoint validation hardening
 
 ---
 
@@ -224,6 +226,8 @@
 ### 2.1 FillerRemovalRule
 
 Protected text: `FillerRemovalRule` now uses `ProtectedTextProcessor`, so Markdown fenced code blocks, inline code, and quoted text are preserved while social filler outside protected regions can still be removed.
+
+示例：`Please explain why "thanks in advance" sounds polite. Thanks in advance.` → `Please explain why "thanks in advance" sounds polite.`
 ✅ 已完成并测试（代码注释标注为"real algorithm"）
 
 合并自原 InputCleanerRule（开头清理）和 RedundancySuppressorRule（结尾清理），统一由 `aggressiveness` 参数控制。
@@ -903,7 +907,7 @@ actually
 
 ### 3.4 SentenceBudgetRule
 
-Frontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want sentence-count hard truncation. It is not protected-text-aware yet and will be upgraded later.
+Implemented, but disabled by default in the frontend because it is a hard truncation rule. It remains registered in `RuleRegistryConfig` and visible in the UI; users can manually enable it when they intentionally want sentence-count truncation. It is not protected-text-aware yet.
 ✅ 已完成并测试
 
 **功能说明：**
@@ -949,7 +953,7 @@ Frontend default: disabled. This rule remains registered in `RuleRegistryConfig`
 
 ### 3.5 LengthControlRule
 
-Frontend default: disabled. This rule remains registered in `RuleRegistryConfig` and visible in the UI, but users must manually enable it when they intentionally want word-budget hard truncation. It is not protected-text-aware yet and will be upgraded later.
+Implemented, but disabled by default in the frontend because it is a final hard word-budget guard. It remains registered in `RuleRegistryConfig` and visible in the UI; users can manually enable it when they intentionally want word-budget truncation. It is not protected-text-aware yet.
 ✅ 已实现（real algorithm）
 
 **参数**：`maxWords`（int，默认 50；若传入 ≤ 0 则重置为 50）
@@ -1475,7 +1479,7 @@ originalScore  = Math.round((relevanceBefore + densityBefore + clarityBefore) / 
 optimizedScore = Math.round((relevanceAfter  + densityAfter  + clarityAfter)  / 3.0)
 ```
 
-**JSON 解析**：`extractIntField` 方法逐字符解析，无外部 JSON 库；`extractStringField` 解析 naturalSummary 字符串字段
+**v1.6.1 robustness patch**：`QualityComparisonController` now validates request fields before casting, returns clear JSON errors for missing/invalid fields or missing `OPENAI_API_KEY`, and parses scoring JSON with Jackson `ObjectMapper` / `JsonNode` plus safe score clamping.
 
 ---
 
