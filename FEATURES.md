@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.6.1
+# BetterPrompt 功能清单 v1.7.0
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -19,6 +19,8 @@
 | **合计** | **36** | **29** | **7** | **0** |
 
 当前规则架构保持 15 rules。前端默认启用 13/15 rules；`SentenceBudgetRule` 和 `LengthControlRule` 已实现但默认关闭，避免普通优化流程意外 hard truncation，用户可手动启用。
+
+v1.7.0 是 backend architecture / stability 更新，不新增用户侧页面或规则。OpenAI Chat Completions 调用已统一到 `OpenAiChatClient`，`AiPromptGenerator` 和 `QualityComparisonController` 共享该 service；request JSON 使用 Jackson `ObjectMapper` 构造，response JSON 使用 Jackson `JsonNode` 解析。
 
 ---
 
@@ -55,7 +57,7 @@
 2. 对原始文本调用 `TokenCounter.count()` 记录 `originalTokens`
 3. 按 `RuleRegistryConfig` 注入的列表顺序遍历每条 Rule：
    - 若该 Rule 的 `RuleConfig` 为 null，或 `config.isEnabled() == false` → 构建"skipped" StepResult（inputText=outputText=currentText，tokensSaved=0，changes=`["[SKIPPED] Rule is disabled"]`），`currentText` 不变
-   - 否则 → 调用 `rule.apply(currentText, config)`，将返回的 StepResult 的 status 设为 `"done"`，用 `step.getOutputText()` 更新 `currentText`（若 outputText 为 null 则 currentText 不变）
+   - 否则 → 调用 `rule.apply(currentText, config)`；若返回的 StepResult status 为空或 blank，RuleEngine 才设置为 `"done"`，不会覆盖 rule-provided status；随后用 `step.getOutputText()` 更新 `currentText`（若 outputText 为 null 则 currentText 不变）
    - 若单条 Rule 抛出异常 → RuleEngine 构建 `status="error"` 的 StepResult，inputText/outputText 均保持为当前 `currentText`，tokensSaved=0，记录错误 changes，后续 Rule 继续执行
 4. 对最终 `currentText` 调用 `TokenCounter.count()` 得 `finalTokens`
 5. 计算压缩率：`Math.round((1.0 - finalTokens / originalTokens) * 1000.0) / 10.0`（保留一位小数），originalTokens=0 时压缩率为 0.0
@@ -63,7 +65,7 @@
 
 **byRule 贡献度 Map**：key 为 `rule.getRuleName()`，value 为 `Math.max(0, step.getTokensSaved())`（负值（TaskAnalyzer 追加 tag 时）记为 0）
 
-**验证方式**：POST /api/optimize，传入包含多条规则的请求；检查响应中 steps 数组长度等于注册规则数（15），跳过的 rules status="skipped"，执行的 rules status="done"，单条规则失败时返回 status="error" 且 pipeline 不会中断
+**验证方式**：POST /api/optimize，传入包含多条规则的请求；检查响应中 steps 数组长度等于注册规则数（15），跳过的 rules status="skipped"，执行的 rules status="done" 或 rule-provided status，单条规则失败时返回 status="error" 且 pipeline 不会中断。v1.6.2 新增 `RuleEngineTest` 覆盖 status preservation。
 
 ### 1.2.1 RuleConfig（规则参数配置）
 ✅ 已完成并测试
@@ -73,6 +75,9 @@
 - `getIntParam(String key, int defaultValue)`：读取整数参数
 - `getDoubleParam(String key, double defaultValue)`：读取浮点参数
 - `getBooleanParam(String key, boolean defaultValue)`：读取布尔参数，供 `DuplicateSentenceRemoverRule`、`DuplicatePhraseReducerRule` 等规则复用统一逻辑
+- `getStringParam(String key, String defaultValue)`：读取字符串参数
+
+v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读取；`CaseNormalizerRule` 已改为通过 `getDoubleParam(...)` 读取 `uppercaseRatioThreshold`，不再保留规则内部重复的 double parsing helper。
 
 ---
 
@@ -105,6 +110,29 @@
 3. 完成。不需要修改其他任何文件
 
 **删除规则**：从 `List.of(...)` 中删除对应条目即可
+
+---
+
+### 1.3.1 OpenAI 调用统一层（OpenAI Client Refactor）
+✅ 已完成并测试（v1.7.0）
+
+`OpenAiChatClient` 是统一的 OpenAI Chat Completions backend service。它负责 API key 校验、request JSON 构造、HTTP 调用、response JSON 解析和非 200 错误处理。
+
+**接入方**：
+- `AiPromptGenerator` 通过构造函数注入 `OpenAiChatClient`，不再直接维护 `HttpClient`、request body builder 或 response parser。
+- `QualityComparisonController` 通过构造函数注入 `OpenAiChatClient`，不再直接维护 `callChat` / `buildRequestBody` / `extractContent` / JSON escape helper。
+
+**JSON 处理**：
+- request JSON 使用 `ObjectMapper.writeValueAsString(...)` 构造。
+- response JSON 使用 `objectMapper.readTree(...)` / `JsonNode` 解析 `choices[0].message.content`。
+- 不再使用手写 JSON string 或 `indexOf` 手动解析 OpenAI response content。
+
+**配置项**：
+- `openai.api.key=${OPENAI_API_KEY:}`
+- `openai.api.url=https://api.openai.com/v1/chat/completions`
+- `openai.model=gpt-4o-mini`
+
+`OpenAiChatClient` 不是用户侧新功能，而是 backend architecture / maintainability improvement。它让 AI Prompt Generator 和 Quality Check 共享同一套 OpenAI 调用路径，降低重复代码和 JSON 解析风险。
 
 ---
 
@@ -156,6 +184,12 @@
 **实现位置：**
 - `src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/util/ProtectedTextProcessor.java`
 
+**v1.6.2 API 命名清晰化**
+- 新 public API：`transformOutsideProtectedText(String text, UnaryOperator<String> transformer)`。
+- 旧方法 `transformOutsideMarkdownCode(...)` 保留为 backward-compatible wrapper，避免破坏历史调用。
+- 主要 Rule caller 已更新为使用更准确的新方法名。
+- protected text safety layer 的保护范围仍是 Markdown fenced code blocks、inline code、quoted text。
+
 **v1.6.0 更新：Quoted Text Protection**
 - `ProtectedTextProcessor` 现在保护 Markdown fenced code blocks、Markdown inline code 和 quoted text。
 - quoted text 范围包括 double-quoted text、single-quoted text、curly double quotes、curly single quotes。
@@ -206,6 +240,8 @@
 
 **验证说明：**
 - `ProtectedTextProcessorTest`
+- `TaskAnalyzerRuleTest`
+- `RuleEngineTest`
 - `ProtectedMarkdownPipelineTest`
 - `CaseNormalizerRuleTest`
 - `StructureMinimizerRuleTest`
@@ -215,9 +251,11 @@
 - `NumberNormalizerRuleTest`
 - `SemanticCompressorRuleTest`
 - `FormatControlRuleTest`
+- v1.6.2 focused regression tests passed（TaskAnalyzer WRITING classification、CaseNormalizer double param、RuleEngine status preservation、protected text API）
 - Focused protected Markdown regression suite passes
 - `mvn -DskipTests compile` passes
-- Full `mvn test` passes after `OPENAI_API_KEY` fallback and compare-endpoint validation hardening
+- 当前 v1.7.0 验证不声称标准 `mvn -q test` 可在当前 shell 直接运行；详见文末 v1.7.0 验证说明
+- `git diff --check` passes
 
 ---
 
@@ -408,13 +446,15 @@ actually
 | 优先级 | 类型 | 关键词（命中其一即分类，toLowerCase 匹配） |
 |-------|------|------------------------------------------|
 | 1 | DEBUG | error, bug, fix, not working, issue, exception, crash, wrong, broken, fail, doesn't work, won't work |
-| 2 | CODING | write, code, function, implement, program, class, algorithm, method, loop, variable, array, syntax |
-| 3 | EXPLAIN | explain, what is, how does, describe, understand, definition, what are, how do, why does, what does |
-| 4 | WRITING | write an email, write a letter, write an essay, write a paragraph, write an article, draft, blog post |
+| 2 | WRITING | write an email, write a letter, write an essay, write a paragraph, write an article, draft, blog post |
+| 3 | CODING | write code, write a function, write a class, write a program, code, function, implement, program, class, algorithm, method, loop, variable, array, syntax |
+| 4 | EXPLAIN | explain, what is, how does, describe, understand, definition, what are, how do, why does, what does |
 | 5 | COMPARE | compare, difference, vs, versus, better, pros and cons, similarities, which is |
 | 默认 | GENERAL | 无关键词命中时使用 |
 
-**注意**：DEBUG 比 CODING 优先级高（"fix" 和 "write" 都存在时，因 DEBUG 先检查，会分类为 DEBUG）
+v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹配的问题；例如 `Write an email...` 应分类为 WRITING。该修复仍是关键词优先级 / broad keyword matching 的稳定性修复，不是新增 ML 分类器。
+
+**注意**：DEBUG 比 CODING 优先级高（"fix" 和 "write code" 都存在时，因 DEBUG 先检查，会分类为 DEBUG）
 
 **复杂度判断规则**（使用 `TokenCounter.wordCount()`，与 BPE token 数解耦）：
 - < 15 词 → `LOW`
@@ -1117,13 +1157,13 @@ BetterPrompt 未来会优先扩大本地 pattern / phrase pair / constraint corp
 **接口**：`generate(String taskType, String verbosity)` → `String`
 
 **实现细节**（`AiPromptGenerator.java`）：
-- 调用 `POST https://api.openai.com/v1/chat/completions`，model `gpt-4o-mini`
-- 用 `@Value("${openai.api.key}")` 注入 API key，与 `QualityComparisonController` 共享同一 key
-- 使用 `java.net.http.HttpClient`，零新增依赖
+- 通过构造函数注入 `OpenAiChatClient`，调用 OpenAI gpt-4o-mini
+- 不再直接维护 OpenAI HTTP helper，例如 `HttpClient` / request body builder / response parser
+- OpenAI API key、URL 和 model 由 `OpenAiChatClient` 统一从配置读取
 - system prompt（英文）：指导模型按 verbosity 控制措辞风格；HIGH = 大量问候语和 filler 词，MEDIUM = 适量礼貌用语，LOW = 简洁直接
 - user message（英文）：`"Generate a {taskType} prompt with verbosity level {verbosity}."`
 - 输出为英文 prompt，覆盖 CODING / EXPLAIN / DEBUG / WRITING / COMPARE × LOW / MEDIUM / HIGH
-- 异常时返回 `"AI generation failed: " + 错误信息`
+- 异常时仍返回 `"AI generation failed: " + 错误信息`，保持 `PromptGeneratorController` 和前端现有行为
 
 **前端状态**：`index.html` 中"AI Generate"按钮已激活，点击后弹出 confirm 确认弹窗（`"Generate a prompt using AI? This may take a few seconds."`），用户确认后调用 `GET /api/generator/prompt?source=ai`
 
@@ -1450,9 +1490,11 @@ Page 2 才是详细 pipeline audit trail：每个 rule 的 before / after、chan
 
 **模型**：`gpt-4o-mini`，接口：`https://api.openai.com/v1/chat/completions`
 
-**API Key 注入**：通过 `@Value("${openai.api.key}")` 从 `application.properties` 读取
+**OpenAI 调用实现**：通过构造函数注入 `OpenAiChatClient`，由统一 service 负责 API key 校验、HTTP 调用、request JSON 构造和 response JSON 解析。
 
-**HTTP 实现**：Java 原生 `java.net.http.HttpClient`，不引入任何新依赖
+**配置读取**：`openai.api.key` 通过 `${OPENAI_API_KEY:}` 读取，`openai.api.url` 和 `openai.model` 已配置化。
+
+**并行生成**：`originalAnswer` 和 `optimizedAnswer` 仍通过 `CompletableFuture.supplyAsync` 并行生成，调用 `openAiChatClient.chat(..., 0.7)`。
 
 ---
 
@@ -1480,6 +1522,8 @@ optimizedScore = Math.round((relevanceAfter  + densityAfter  + clarityAfter)  / 
 ```
 
 **v1.6.1 robustness patch**：`QualityComparisonController` now validates request fields before casting, returns clear JSON errors for missing/invalid fields or missing `OPENAI_API_KEY`, and parses scoring JSON with Jackson `ObjectMapper` / `JsonNode` plus safe score clamping.
+
+**v1.7.0 stability patch**：scoring 请求通过 `openAiChatClient.chat(system, userMsg, 0.0)` 执行，使用 `temperature = 0.0` 降低评分波动；`QualityComparisonResult` response shape 保持不变。
 
 ---
 
@@ -1543,6 +1587,7 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 **OpenAI API 接入 — AI Generate 按钮**
 - ✅ 已完成（v1.4.0）
 - `AiPromptGenerator.generate()` 调用 OpenAI gpt-4o-mini，生成英文 prompt，覆盖 5 种任务类型 × 3 种 verbosity
+- v1.7.0 起 AI prompt generation 通过 `OpenAiChatClient` 调用，不再直接维护 OpenAI HTTP / JSON helper；失败时仍保持 `"AI generation failed: ..."` 行为
 - AI Generate 按钮已激活，含 confirm 确认弹窗（`"Generate a prompt using AI? This may take a few seconds."`）
 - 详见 [4.2 AI 生成](#42-ai-生成aiprompteenerator)
 
@@ -1578,4 +1623,15 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 
 ---
 
-*最后更新：2026/5/1 · 维护人：Andy*
+## 九、v1.7.0 验证说明
+
+- `OpenAiChatClientTest`
+- `AiPromptGeneratorTest`
+- `QualityComparisonControllerTest`
+- v1.6.2 focused regression tests 保持通过
+- `git diff --check` exit code = 0；只有 LF/CRLF warning，没有 trailing whitespace / conflict marker 等实际格式错误
+- 当前 shell 下标准 `mvn` 命令不可用，`.\mvnw.cmd -q test` 也无法直接启动；已通过本地 wrapper 缓存 Maven 执行测试通过
+
+---
+
+*最后更新：2026/6/15 · 维护人：Andy*

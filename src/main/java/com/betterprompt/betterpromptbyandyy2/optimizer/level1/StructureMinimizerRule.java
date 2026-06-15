@@ -52,7 +52,7 @@ public class StructureMinimizerRule implements Rule {
         boolean[] collapsedRepeatedSpaces = {false};
         boolean[] strippedOuterWhitespace = {false};
 
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> cleanNormalText(
                         normalText,

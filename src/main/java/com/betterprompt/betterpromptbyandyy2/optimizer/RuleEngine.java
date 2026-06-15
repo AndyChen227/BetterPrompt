@@ -62,7 +62,9 @@ public class RuleEngine {
 
             try {
                 StepResult step = rule.apply(currentText, config);
-                step.setStatus("done");
+                if (step.getStatus() == null || step.getStatus().isBlank()) {
+                    step.setStatus("done");
+                }
                 steps.add(step);
                 byRule.put(rule.getRuleName(), Math.max(0, step.getTokensSaved()));
                 currentText = step.getOutputText() != null ? step.getOutputText() : currentText;

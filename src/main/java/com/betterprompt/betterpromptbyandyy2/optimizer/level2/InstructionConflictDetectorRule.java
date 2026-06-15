@@ -92,7 +92,7 @@ public class InstructionConflictDetectorRule implements Rule {
         }
 
         Map<InstructionType, String> hits = new EnumMap<>(InstructionType.class);
-        ProtectedTextProcessor.transformOutsideMarkdownCode(
+        ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> {
                     detectInstructions(normalText, hits);

@@ -91,7 +91,7 @@ public class FillerRemovalRule implements Rule {
 
         List<String> changes = new ArrayList<>();
         AtomicBoolean shouldCapitalize = new AtomicBoolean(startsOutsideProtectedText(inputText));
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 segment -> cleanUnprotectedText(segment, tier, changes, shouldCapitalize.getAndSet(false))
         );

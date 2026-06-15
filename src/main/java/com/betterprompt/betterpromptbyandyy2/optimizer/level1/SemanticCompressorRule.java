@@ -71,7 +71,7 @@ import java.util.regex.Pattern;
  *     pairs that carry identical meaning (not limited to a fixed list)
  *   - Handle coreference: replace repeated noun phrases with pronouns
  *   - Collapse redundant clauses: "X and also Y" → "X and Y"
- *   - Protect quoted strings, code blocks, and proper nouns from substitution
+ *   - Add proper-noun detection; quoted text and code are already protected
  *   - Apply compressionLevel continuously (not just 3 tiers) by scoring each
  *     substitution by token-saving vs. semantic-risk ratio
  * ============================================================
@@ -141,7 +141,7 @@ public class SemanticCompressorRule implements Rule {
         if (tier.equals("HIGH"))  active.addAll(REPLACEMENTS_HIGH);
 
         List<String> changes = new ArrayList<>();
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> applyReplacements(normalText, active, changes, tier)
         );

@@ -2,6 +2,10 @@
 
 **第一阶段（Level 1）** 处理输入本身的内容，删除和替换无用的词句；**第二阶段（Level 2）** 控制输出的结构和长度，约束 prompt 的格式和体积。
 
+当前版本：v1.7.0。
+
+v1.7.0 稳定性更新：本版本未新增用户侧页面或规则，主要将 OpenAI 调用统一到 `OpenAiChatClient`，提升 AI Prompt Generator 和 Quality Check 的可维护性，并通过 `temperature=0` 的评分请求提升 Quality Check 稳定性。已通过本地验证。
+
 ## 输入优化 — 删掉 prompt 里没用的词和句子
 
 | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
@@ -72,3 +76,4 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Protected Text Safety Layer | code block / inline code / quoted text | JSON-like blocks / Markdown tables |
 | Prompt Skeleton Compressor | 未实现 | 未来 Level 2 rule |
 | Optional visual diff redesign | Page 3 当前纯文本最终对比 | 未来可重新设计更稳定的 quote-aware diff |
+| OpenAI client / Quality Check stability | v1.7.0 已完成统一调用层 | 后续可继续做 Quality Check evaluation refinement |

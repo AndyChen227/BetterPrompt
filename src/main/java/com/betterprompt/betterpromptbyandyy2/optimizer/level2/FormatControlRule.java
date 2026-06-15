@@ -66,7 +66,7 @@ public class FormatControlRule implements Rule {
 
         List<String> changes = new ArrayList<>();
 
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> applyReplacements(normalText, changes)
         );

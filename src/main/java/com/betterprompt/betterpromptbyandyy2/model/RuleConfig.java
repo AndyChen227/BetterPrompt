@@ -29,6 +29,17 @@ public class RuleConfig {
     }
 
     /**
+     * Helper: safely read a double param with a default fallback.
+     */
+    public double getDoubleParam(String key, double defaultValue) {
+        if (params == null || !params.containsKey(key)) return defaultValue;
+        Object val = params.get(key);
+        if (val instanceof Number n) return n.doubleValue();
+        if (val == null) return defaultValue;
+        try { return Double.parseDouble(val.toString()); } catch (Exception e) { return defaultValue; }
+    }
+
+    /**
      * Helper: safely read a String param with a default fallback.
      */
     public String getStringParam(String key, String defaultValue) {

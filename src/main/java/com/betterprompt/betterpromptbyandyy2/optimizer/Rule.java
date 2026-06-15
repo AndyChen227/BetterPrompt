@@ -36,7 +36,7 @@ public interface Rule {
      *
      * @param inputText  the text as it enters this step of the pipeline
      * @param config     the rule config from the request (enabled=true guaranteed by RuleEngine)
-     * @return           a fully-populated StepResult (status will be set by RuleEngine)
+     * @return           a fully-populated StepResult (RuleEngine defaults blank status to "done")
      */
     StepResult apply(String inputText, RuleConfig config);
 }

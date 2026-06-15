@@ -14,13 +14,14 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.6.1
-- 当前阶段：完成 protected filler removal、默认关闭 hard truncation rules、Quality Check robustness patch；Page 3 Token Analysis 继续使用纯文本最终对比。
+- 当前版本：v1.7.0
+- 当前阶段：已完成 v1.6.2 core stability cleanup 和 v1.7.0 OpenAI client refactor。
 - 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）
 - 默认启用规则数：前端默认 13/15 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
 - Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
-- Quality Check hardening：`/api/compare` validates request fields before casting，缺失 `OPENAI_API_KEY` 返回清晰错误，并使用 Jackson `ObjectMapper` / `JsonNode` 解析评分 JSON。
-- 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护、Instruction Conflict Detector 升级，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
+- OpenAI 调用架构：OpenAI HTTP 调用已集中到 `OpenAiChatClient`；AI Prompt Generator 和 Quality Check 不再各自维护 OpenAI HTTP / JSON helper。
+- Quality Check hardening：`/api/compare` validates request fields before casting，评分 JSON 继续使用 Jackson `ObjectMapper` / `JsonNode` 解析，scoring 请求使用 `temperature = 0.0` 降低评分波动。
+- 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
 
 ---
 
@@ -462,6 +463,63 @@
 - `SentenceBudgetRule` 和 `LengthControlRule` backend logic intentionally unchanged；仍是 simple hard truncation rules，未来再做 protected-text-aware / importance-aware upgrades。
 
 状态：v1.6.1 是 patch/stability update，未新增 rule，未改变 `RuleRegistryConfig` 注册顺序。
+
+---
+
+### ✅ v1.6.2 — 核心稳定性清理（2026/6/8）
+
+产出：
+- 修复 `TaskAnalyzerRule` WRITING vs CODING 分类优先级问题，避免 `Write an email...` 被 broad `write` keyword 抢先归类为 CODING。
+- 新增 `RuleConfig.getDoubleParam(String key, double defaultValue)`。
+- `CaseNormalizerRule` 改为使用统一 double 参数读取，并删除内部重复 private helper。
+- `RuleEngine` 保留 rule-provided `StepResult.status`；只有 status 为空或 blank 时才默认设置为 `"done"`。
+- `ProtectedTextProcessor` 新增 `transformOutsideProtectedText(...)`，更准确表达 protected text safety layer 的作用范围。
+- `transformOutsideMarkdownCode(...)` 保留为 backward-compatible wrapper。
+- 清理 `NumberNormalizerRule` 等 stale protected-text comments，避免把已支持的 code / quote protection 写成 future work。
+- 新增 focused regression tests。
+
+验证：
+- `TaskAnalyzerRuleTest`
+- `CaseNormalizerRuleTest`
+- `RuleEngineTest`
+- `ProtectedTextProcessorTest`
+- targeted regression slice passed
+- `mvn -q test`
+- `git diff --check`
+
+状态：v1.6.2 核心稳定性清理完成；本版本不新增用户侧功能，主要提升分类可靠性、参数读取一致性、pipeline status 契约一致性和 protected text API 命名清晰度。
+
+---
+
+### ✅ v1.7.0 — OpenAI 调用重构 + Quality Check 稳定性升级（2026/6/15）
+
+产出：
+- 新增 `OpenAiChatClient` service，统一负责 OpenAI Chat Completions 调用。
+- `OpenAiChatClient` 统一处理 API key 校验、request JSON 构造、HTTP 调用、response JSON 解析和非 200 错误处理。
+- `OpenAiChatClient` 使用 `ObjectMapper.writeValueAsString(...)` 构造 request JSON，避免手写 JSON string。
+- `OpenAiChatClient` 使用 `objectMapper.readTree(...)` 解析 `choices[0].message.content`，避免手动 `indexOf` 解析 response。
+- `AiPromptGenerator` 改为通过构造函数注入 `OpenAiChatClient`。
+- `AiPromptGenerator` 不再包含旧的 OpenAI HTTP helper，例如 `HttpClient` / `buildRequestBody` / `extractContent` / `escJson` / `unescJson` / `jsonStringEnd`。
+- `QualityComparisonController` 改为通过构造函数注入 `OpenAiChatClient`。
+- `QualityComparisonController` 不再包含旧的 OpenAI HTTP helper，例如 `callChat` / `buildRequestBody` / `extractContent` / `escJson` / `unescJson` / `jsonStringEnd`。
+- Quality Check 仍保留 `originalAnswer` 和 `optimizedAnswer` 并行生成逻辑。
+- Quality Check scoring 请求使用 `temperature = 0.0`，提高评分稳定性。
+- `application.properties` 增加或保留 `openai.api.url` 和 `openai.model` 配置，`openai.api.key` 仍通过 `${OPENAI_API_KEY:}` 读取。
+- 修复 `OpenAiChatClient` 顶部乱码注释。
+- 增强 `QualityComparisonController.rootMessage(Throwable)`，避免错误响应中的 error message 返回 null 或 blank。
+- 新增或更新 focused tests：`OpenAiChatClientTest`、`AiPromptGeneratorTest`、`QualityComparisonControllerTest`；v1.6.2 相关 regression tests 保持通过。
+
+验证：
+- `git diff --check` exit code = 0。
+- 只有 LF/CRLF warning，没有 trailing whitespace / conflict marker 等实际格式错误。
+- 当前 shell 下标准 `mvn` 命令不可用，`.\mvnw.cmd -q test` 也无法直接启动。
+- 通过本地 wrapper 缓存 Maven 执行测试通过。
+
+状态：
+- v1.7.0 OpenAI client refactor 完成。
+- 本版本不新增用户侧功能，不改变前端页面和 public API。
+- 主要提升 OpenAI 调用代码复用性、JSON 处理可靠性、Quality Check scoring 稳定性和后续维护性。
+- 后续可继续进入 Prompt Skeleton Compressor、protected text expansion、Quality Check 更细粒度评估等方向。
 
 ---
 

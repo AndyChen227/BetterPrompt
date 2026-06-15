@@ -39,7 +39,7 @@ public class DuplicatePhraseReducerRule implements Rule {
         final boolean caseInsensitive = config == null ? true : config.getBooleanParam("caseInsensitive", true);
 
         final int[] removedCount = {0};
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> {
                     ReductionResult reduction = reduceText(normalText, effectiveMaxPhraseLength, caseInsensitive, changes);

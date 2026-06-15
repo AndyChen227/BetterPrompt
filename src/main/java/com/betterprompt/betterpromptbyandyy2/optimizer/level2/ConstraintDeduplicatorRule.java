@@ -75,7 +75,7 @@ public class ConstraintDeduplicatorRule implements Rule {
         Set<ConstraintType> seenTypes = EnumSet.noneOf(ConstraintType.class);
         int[] removedCount = {0};
 
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> {
                     ReductionResult reduction = deduplicateNormalText(normalText, seenTypes, changes);

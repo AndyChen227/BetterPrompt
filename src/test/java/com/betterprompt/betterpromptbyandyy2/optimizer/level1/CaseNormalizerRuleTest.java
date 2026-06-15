@@ -77,6 +77,20 @@ class CaseNormalizerRuleTest {
         assertThat(output).isEqualTo(input);
     }
 
+    @Test
+    void readsUppercaseRatioThresholdAsDouble() {
+        RuleConfig config = new RuleConfig();
+        config.setEnabled(true);
+        config.setParams(Map.of(
+                "uppercaseRatioThreshold", 0.9,
+                "minLetters", 10
+        ));
+
+        String output = rule.apply("ABCDEFGHIj", config).getOutputText();
+
+        assertThat(output).isEqualTo("Abcdefghij");
+    }
+
     private RuleConfig testConfig() {
         RuleConfig config = new RuleConfig();
         config.setEnabled(true);

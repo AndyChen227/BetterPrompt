@@ -67,6 +67,7 @@ This project models the optimization process as a **configurable pipeline of dis
 - Side-by-side display of ChatGPT's responses to the original and optimized prompts
 - Request validation returns clear JSON errors for missing/invalid fields or missing `OPENAI_API_KEY`
 - Scoring JSON parsing uses Jackson `ObjectMapper` / `JsonNode` with safe score clamping
+- Scoring requests use `temperature = 0.0` for more stable comparisons
 - Three-dimension scoring: Relevance, Information Density, Clarity (each 1–10, strict rubric)
 - Per-dimension progress bars with colour coding (green ≥7 / yellow ≥5 / red <5)
 - Token Efficiency Gain: quantifies optimization as `(quality/token after − quality/token before) / efficiency before × 100%`
@@ -104,6 +105,25 @@ The built-in generator produces "dirty" prompts — intentionally verbose, polit
 Current rule count: 15. Default active rules in the frontend: 13 of 15.
 
 Sentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI, are sent as `enabled=false` unless changed, and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.
+
+### v1.6.2 — Core Stability Cleanup / 核心稳定性清理
+
+v1.6.2 is a stability and maintainability patch, not a new user-facing feature release.
+
+- Fixed TaskAnalyzer WRITING classification being caught by CODING broad keyword matching; `Write an email...` now resolves to WRITING.
+- Added `RuleConfig.getDoubleParam(...)`; `CaseNormalizerRule` now uses it for `uppercaseRatioThreshold`.
+- `RuleEngine` preserves rule-provided `StepResult.status` and only defaults blank status to `"done"`.
+- Added `ProtectedTextProcessor.transformOutsideProtectedText(...)`; the old method remains as a compatibility wrapper.
+- Focused regression tests were recorded for v1.6.2; v1.7.0 validation notes avoid claiming that the current shell can run standard `mvn -q test` directly.
+
+### v1.7.0 — OpenAI Client Refactor + Quality Check Stability
+v1.7.0 is an architecture and stability update, not a new user-facing feature release.
+
+- Added `OpenAiChatClient` to centralize OpenAI Chat Completions calls.
+- `AiPromptGenerator` and `QualityComparisonController` no longer maintain separate OpenAI HTTP helpers.
+- OpenAI request / response handling now uses Jackson-based JSON serialization / parsing.
+- Quality Check scoring uses `temperature = 0.0` to reduce scoring variance.
+- API paths and frontend calling behavior remain unchanged.
 
 ### Pipeline Visualization
 
@@ -197,7 +217,7 @@ Each rule is a fully encapsulated strategy. The engine does not need to know how
 
 **Chain of Responsibility — `RuleEngine`**
 
-`RuleEngine` iterates the registered `List<Rule>` in order. The output of each successful rule becomes the input of the next. If a rule is disabled, the engine passes the text through unchanged and marks the step as `skipped`. If a single rule throws, the engine records a `status="error"` `StepResult`, keeps the current text unchanged, and continues with the remaining rules. The chain produces a complete audit trail of `StepResult` objects, one per rule.
+`RuleEngine` iterates the registered `List<Rule>` in order. The output of each successful rule becomes the input of the next. If a rule is disabled, the engine passes the text through unchanged and marks the step as `skipped`. If a rule returns a non-blank `StepResult.status`, the engine preserves it; otherwise it defaults the step to `done`. If a single rule throws, the engine records a `status="error"` `StepResult`, keeps the current text unchanged, and continues with the remaining rules. The chain produces a complete audit trail of `StepResult` objects, one per rule.
 
 **Registry / IoC — `RuleRegistryConfig`**
 
@@ -229,6 +249,9 @@ BetterPromptByAndyy2.0/
     │   │   │   ├── PromptGeneratorController.java  # GET /api/generator/prompt
     │   │   │   ├── PromptTemplate.java             # Value object for template metadata
     │   │   │   └── TemplatePromptGenerator.java    # 45 templates (5 types × 3 verbosity × 3 variants)
+    │   │   │
+    │   │   ├── service/
+    │   │   │   └── OpenAiChatClient.java           # Shared OpenAI Chat Completions client
     │   │   │
     │   │   ├── model/
     │   │   │   ├── OptimizationRequest.java        # API request DTO { prompt, rules }
@@ -849,10 +872,11 @@ cd BetterPromptByAndyy2.0
 
 ### Configure (optional)
 
-To enable AI prompt generation and Quality Check, set your OpenAI API key in `src/main/resources/application.properties`:
+To enable AI prompt generation and Quality Check, set your OpenAI API key through the `OPENAI_API_KEY` environment variable. `src/main/resources/application.properties` keeps the key as an environment-backed placeholder:
 
 ```properties
-openai.api.key=sk-...
+openai.api.key=${OPENAI_API_KEY:}
+openai.api.url=https://api.openai.com/v1/chat/completions
 openai.model=gpt-4o-mini
 ```
 
@@ -894,6 +918,8 @@ Open `http://localhost:8080` in your browser.
 - [x] v1.5.9 — InstructionConflictDetectorRule (diagnose conflicting output instructions without rewriting the prompt)
 - [x] v1.6.0 — Quoted Text Protection and Page 3 Token Analysis display simplification
 - [x] v1.6.1 — Rule defaults and robustness patch: protected filler removal, hard truncation rules default-disabled, and safer Quality Check request/JSON handling
+- [x] v1.6.2 — Core Stability Cleanup: TaskAnalyzer WRITING classification fix, `RuleConfig.getDoubleParam(...)`, RuleEngine status preservation, protected text API naming cleanup, and focused regression tests
+- [x] v1.7.0 — OpenAI Client Refactor + Quality Check Stability: shared `OpenAiChatClient`, Jackson-based OpenAI request/response handling, and `temperature = 0.0` scoring
 
 Future upgrade candidates:
 
@@ -904,8 +930,10 @@ Future upgrade candidates:
 | Externalized pattern libraries | Move selected Java pattern lists toward JSON/YAML configs such as `filler_patterns.json`, `semantic_compression_pairs.json`, `constraint_patterns.json`, `conflict_patterns.json`, and `format_patterns.json` |
 | Larger local datasets | Expand filler phrases, polite openers, closing remarks, verbose-to-concise pairs, constraint expressions, conflict patterns, and format instruction patterns |
 | Conflict handling | Add severity scoring and suggestion-only conflict resolution |
+| Sentence budget | Add protected-aware and importance-aware sentence selection |
 | Length control | Replace hard truncation with importance-aware trimming |
 | Protected text | Expand protection to JSON-like blocks, Markdown tables, and optional custom delimiters |
+| Quality Check refinement | Improve evaluation granularity while keeping the response shape stable |
 | Visual diff redesign | Optional future quote-aware visual diff for final result comparison |
 | Semantic coverage | Explore semantic-similarity based compression and deduplication |
 | Multilingual support | Add multilingual prompt optimization for filler, compression, constraints, and conflicts |
@@ -925,6 +953,8 @@ The practical payoff: when adding a new rule, only one file changes (`RuleRegist
 A machine learning classifier for five task categories would require a labeled training set, model hosting, inference latency, and retraining infrastructure. For this project, the classification is recorded in the rule's step changes for visibility/debugging; it does not need to be perfect, it needs to be fast and transparent.
 
 Keyword matching is deterministic, zero-latency, fully debuggable, and requires no external dependencies. If the classification is wrong, the cause is immediately visible in the keyword list. An ML model would require explainability tooling to achieve the same level of transparency.
+
+v1.6.2 tightened the keyword priority so writing prompts are not accidentally caught by coding keywords. In particular, broad `write` matching no longer causes `Write an email...` to classify as CODING; it is treated as WRITING. This is still deterministic keyword matching, not an ML classifier.
 
 ### Why jtokkit BPE for token counting?
 
@@ -948,7 +978,7 @@ in the UI.
 
 ### Why a ProtectedTextProcessor utility instead of a visible rule?
 
-v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk Level 1 transformation rules themselves. v1.6.0 extends the same shared safety layer to quoted text. This is implemented as `ProtectedTextProcessor`, not as a separate frontend rule card or normal pipeline rule.
+v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk Level 1 transformation rules themselves. v1.6.0 extends the same shared safety layer to quoted text. This is implemented as `ProtectedTextProcessor`, not as a separate frontend rule card or normal pipeline rule. v1.6.2 adds the clearer public API `transformOutsideProtectedText(...)`; the old `transformOutsideMarkdownCode(...)` remains as a backward-compatible wrapper.
 
 The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. `FillerRemovalRule` now uses the same protected text layer for social-filler cleanup. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.
 
@@ -978,7 +1008,7 @@ Future versions may add severity scores and suggestion-only resolution. The dete
 
 v1.5.7 makes `RuleEngine` fault-tolerant at the rule level. A single failed rule now produces a `status="error"` step, leaves `currentText` unchanged, and lets later rules continue. This keeps one narrow regression from taking down the whole optimization pipeline and preserves the per-step audit trail for debugging.
 
-Boolean rule parameters are also centralized through `RuleConfig.getBooleanParam(String key, boolean defaultValue)`, so rules such as `DuplicateSentenceRemoverRule` and `DuplicatePhraseReducerRule` share one consistent parameter-reading path.
+Boolean and double rule parameters are centralized through `RuleConfig.getBooleanParam(String key, boolean defaultValue)` and `RuleConfig.getDoubleParam(String key, double defaultValue)`, so rules such as `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, and `CaseNormalizerRule` share consistent parameter-reading paths.
 
 ### Why LOW / MID / HIGH instead of exposing raw numeric parameters?
 

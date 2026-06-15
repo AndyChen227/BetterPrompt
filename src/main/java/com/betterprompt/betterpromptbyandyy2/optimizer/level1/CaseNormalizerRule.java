@@ -30,11 +30,9 @@ public class CaseNormalizerRule implements Rule {
             return buildStep(inputText, inputText, tokensBefore, changes);
         }
 
-        double uppercaseRatioThreshold = getDoubleParam(
-                config,
-                "uppercaseRatioThreshold",
-                DEFAULT_UPPERCASE_RATIO_THRESHOLD
-        );
+        double uppercaseRatioThreshold = config == null
+                ? DEFAULT_UPPERCASE_RATIO_THRESHOLD
+                : config.getDoubleParam("uppercaseRatioThreshold", DEFAULT_UPPERCASE_RATIO_THRESHOLD);
         int minLetters = config == null
                 ? DEFAULT_MIN_LETTERS
                 : config.getIntParam("minLetters", DEFAULT_MIN_LETTERS);
@@ -66,23 +64,6 @@ public class CaseNormalizerRule implements Rule {
         step.setTokensSaved(tokensBefore - tokensAfter);
         step.setChanges(changes);
         return step;
-    }
-
-    private double getDoubleParam(RuleConfig config, String key, double defaultValue) {
-        if (config == null || config.getParams() == null || !config.getParams().containsKey(key)) {
-            return defaultValue;
-        }
-
-        Object val = config.getParams().get(key);
-        if (val instanceof Number number) {
-            return number.doubleValue();
-        }
-
-        try {
-            return Double.parseDouble(val.toString());
-        } catch (Exception e) {
-            return defaultValue;
-        }
     }
 
     private boolean shouldNormalize(String text, double threshold, int minLetters) {

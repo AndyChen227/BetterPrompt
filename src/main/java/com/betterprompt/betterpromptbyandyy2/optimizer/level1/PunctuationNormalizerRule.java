@@ -40,21 +40,21 @@ public class PunctuationNormalizerRule implements Rule {
         String result = inputText;
         List<String> changes = new ArrayList<>();
 
-        String afterExcl = ProtectedTextProcessor.transformOutsideMarkdownCode(result,
+        String afterExcl = ProtectedTextProcessor.transformOutsideProtectedText(result,
                 text -> text.replaceAll("!{2,}", "!"));
         if (!afterExcl.equals(result)) {
             changes.add("[punctuationNormalizer] 压缩重复感叹号: '!!' → '!'");
             result = afterExcl;
         }
 
-        String afterQuestion = ProtectedTextProcessor.transformOutsideMarkdownCode(result,
+        String afterQuestion = ProtectedTextProcessor.transformOutsideProtectedText(result,
                 text -> text.replaceAll("\\?{2,}", "?"));
         if (!afterQuestion.equals(result)) {
             changes.add("[punctuationNormalizer] 压缩重复问号: '??' → '?'");
             result = afterQuestion;
         }
 
-        String afterEllipsis = ProtectedTextProcessor.transformOutsideMarkdownCode(result,
+        String afterEllipsis = ProtectedTextProcessor.transformOutsideProtectedText(result,
                 text -> text.replaceAll("\\.{4,}", "..."));
         if (!afterEllipsis.equals(result)) {
             changes.add("[punctuationNormalizer] 规范省略号: '....' → '...'");

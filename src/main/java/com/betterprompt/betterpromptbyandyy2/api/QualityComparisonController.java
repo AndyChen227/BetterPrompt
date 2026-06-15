@@ -1,16 +1,12 @@
 package com.betterprompt.betterpromptbyandyy2.api;
 
+import com.betterprompt.betterpromptbyandyy2.model.QualityComparisonResult;
+import com.betterprompt.betterpromptbyandyy2.service.OpenAiChatClient;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.betterprompt.betterpromptbyandyy2.model.QualityComparisonResult;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -21,26 +17,24 @@ import java.util.concurrent.CompletableFuture;
  * calls gpt-4o-mini to generate answers and score them, then returns
  * a QualityComparisonResult with scores, verdict, and optimizationScore.
  *
- * No new dependencies — uses Java 11 java.net.http.HttpClient throughout.
+ * OpenAI HTTP details are delegated to OpenAiChatClient.
  */
 @RestController
 @RequestMapping("/api")
 public class QualityComparisonController {
 
-    private static final String OPENAI_URL = "https://api.openai.com/v1/chat/completions";
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final OpenAiChatClient openAiChatClient;
 
-    @Value("${openai.api.key}")
-    private String openaiApiKey;
+    public QualityComparisonController(OpenAiChatClient openAiChatClient) {
+        this.openAiChatClient = openAiChatClient;
+    }
 
     @PostMapping("/compare")
     public ResponseEntity<?> compare(@RequestBody Map<String, Object> body) {
         CompareRequest request = validateRequest(body);
         if (request.error() != null) {
             return ResponseEntity.badRequest().body(Map.of("error", request.error()));
-        }
-        if (!isOpenAiApiKeyConfigured()) {
-            return ResponseEntity.status(500).body(Map.of("error", "OPENAI_API_KEY is not configured"));
         }
 
         try {
@@ -49,8 +43,6 @@ public class QualityComparisonController {
             int tokensBefore = request.tokensBefore();
             int tokensAfter  = request.tokensAfter();
 
-            HttpClient client = HttpClient.newHttpClient();
-
             // ── Step 1: parallel answer generation ────────────────────────
             String answerSystem =
                 "你是一个直接回答问题的助手。用自然流畅的语言回答，\n" +
@@ -58,11 +50,11 @@ public class QualityComparisonController {
                 "加粗等符号。像和人对话一样，直接说清楚答案。";
 
             CompletableFuture<String> origFuture = CompletableFuture.supplyAsync(() -> {
-                try { return callChat(client, answerSystem, originalPrompt); }
+                try { return openAiChatClient.chat(answerSystem, originalPrompt, 0.7); }
                 catch (Exception e) { throw new RuntimeException(e); }
             });
             CompletableFuture<String> optFuture = CompletableFuture.supplyAsync(() -> {
-                try { return callChat(client, answerSystem, optimizedPrompt); }
+                try { return openAiChatClient.chat(answerSystem, optimizedPrompt, 0.7); }
                 catch (Exception e) { throw new RuntimeException(e); }
             });
 
@@ -103,7 +95,7 @@ public class QualityComparisonController {
                 "  \"naturalSummary\": \"中文总结\"\n" +
                 "}";
 
-            String scoreContent    = callChat(client, system, userMsg);
+            String scoreContent    = openAiChatClient.chat(system, userMsg, 0.0);
             String scoreJson       = extractJsonObject(scoreContent);
             JsonNode scoreRoot      = objectMapper.readTree(scoreJson);
 
@@ -162,12 +154,11 @@ public class QualityComparisonController {
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error",
-                    e.getCause() != null ? e.getCause().getMessage() : e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", rootMessage(e)));
         }
     }
 
-    // ── HTTP helper ──────────────────────────────────────────────────────────
+    // ── Request validation ──────────────────────────────────────────────────
 
     private CompareRequest validateRequest(Map<String, Object> body) {
         if (body == null) {
@@ -195,13 +186,6 @@ public class QualityComparisonController {
         }
 
         return new CompareRequest(original, optimized, before.intValue(), after.intValue(), null);
-    }
-
-    private boolean isOpenAiApiKeyConfigured() {
-        return openaiApiKey != null
-                && !openaiApiKey.isBlank()
-                && !openaiApiKey.contains("${")
-                && !openaiApiKey.equalsIgnoreCase("null");
     }
 
     private int readScore(JsonNode root, String field, int defaultValue) {
@@ -235,44 +219,7 @@ public class QualityComparisonController {
         }
     }
 
-    private String callChat(HttpClient client, String system, String user) throws Exception {
-        String requestBody = buildRequestBody(system, user);
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(OPENAI_URL))
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + openaiApiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
-        HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() != 200) {
-            throw new RuntimeException("OpenAI returned " + resp.statusCode() + ": " + resp.body());
-        }
-        return extractContent(resp.body());
-    }
-
-    private String buildRequestBody(String system, String user) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\"model\":\"gpt-4o-mini\",\"messages\":[");
-        if (system != null && !system.isEmpty()) {
-            sb.append("{\"role\":\"system\",\"content\":\"").append(escJson(system)).append("\"},");
-        }
-        sb.append("{\"role\":\"user\",\"content\":\"").append(escJson(user)).append("\"}");
-        sb.append("]}");
-        return sb.toString();
-    }
-
     // ── Response parsing ─────────────────────────────────────────────────────
-
-    /** Extracts choices[0].message.content from the OpenAI JSON response body. */
-    private String extractContent(String body) {
-        int msgIdx     = body.indexOf("\"message\"");
-        if (msgIdx < 0) throw new RuntimeException("No message field in response: " + body);
-        int contentIdx = body.indexOf("\"content\":", msgIdx);
-        if (contentIdx < 0) throw new RuntimeException("No content field in response: " + body);
-        int start = body.indexOf('"', contentIdx + 10) + 1;
-        int end   = jsonStringEnd(body, start);
-        return unescJson(body.substring(start, end));
-    }
 
     /**
      * Strips markdown code fences if present, then finds the outermost { … } object.
@@ -293,33 +240,14 @@ public class QualityComparisonController {
         return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
     }
 
-    /** Finds the end index of a JSON string starting at {@code start} (after the opening quote). */
-    private int jsonStringEnd(String s, int start) {
-        int i = start;
-        while (i < s.length()) {
-            char c = s.charAt(i);
-            if (c == '\\') { i += 2; continue; }
-            if (c == '"')  return i;
-            i++;
+    private String rootMessage(Throwable throwable) {
+        Throwable root = throwable;
+        while (root.getCause() != null) {
+            root = root.getCause();
         }
-        return i;
-    }
-
-    // ── JSON string escape / unescape ────────────────────────────────────────
-
-    private String escJson(String s) {
-        return s.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
-    }
-
-    private String unescJson(String s) {
-        return s.replace("\\n",  "\n")
-                .replace("\\r",  "\r")
-                .replace("\\t",  "\t")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\");
+        String message = root.getMessage();
+        return message != null && !message.isBlank()
+                ? message
+                : root.getClass().getSimpleName();
     }
 }

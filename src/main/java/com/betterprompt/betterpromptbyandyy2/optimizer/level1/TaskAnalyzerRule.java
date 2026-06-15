@@ -15,7 +15,7 @@ import java.util.Map;
  * ============================================================
  * Current implementation:
  *   Classifies task type via ordered keyword matching:
- *     Priority: DEBUG > CODING > EXPLAIN > WRITING > COMPARE > GENERAL
+ *     Priority: DEBUG > WRITING > CODING > EXPLAIN > COMPARE > GENERAL
  *   Estimates complexity from word count:
  *     < 15 words → LOW,  15–40 → MEDIUM,  > 40 → HIGH
  *   Does NOT modify the input text — outputText == inputText.
@@ -39,12 +39,13 @@ public class TaskAnalyzerRule implements Rule {
     private static final String[][] TASK_DEFINITIONS = {
         { "DEBUG",   "error", "bug", "fix", "not working", "issue", "exception",
                      "crash", "wrong", "broken", "fail", "doesn't work", "won't work" },
-        { "CODING",  "write", "code", "function", "implement", "program", "class",
+        { "WRITING", "write an email", "write a letter", "write an essay",
+                     "write a paragraph", "write an article", "draft", "blog post" },
+        { "CODING",  "write code", "write a function", "write a class", "write a program",
+                     "code", "function", "implement", "program", "class",
                      "algorithm", "method", "loop", "variable", "array", "syntax" },
         { "EXPLAIN", "explain", "what is", "how does", "describe", "understand",
                      "definition", "what are", "how do", "why does", "what does" },
-        { "WRITING", "write an email", "write a letter", "write an essay",
-                     "write a paragraph", "write an article", "draft", "blog post" },
         { "COMPARE", "compare", "difference", "vs", "versus", "better",
                      "pros and cons", "similarities", "which is" }
     };

@@ -18,7 +18,7 @@ public final class ProtectedTextProcessor {
     private ProtectedTextProcessor() {
     }
 
-    public static String transformOutsideMarkdownCode(String text, UnaryOperator<String> transformer) {
+    public static String transformOutsideProtectedText(String text, UnaryOperator<String> transformer) {
         if (text == null || text.isEmpty() || transformer == null) {
             return text;
         }
@@ -35,6 +35,10 @@ public final class ProtectedTextProcessor {
             }
         }
         return result.toString();
+    }
+
+    public static String transformOutsideMarkdownCode(String text, UnaryOperator<String> transformer) {
+        return transformOutsideProtectedText(text, transformer);
     }
 
     public static List<Segment> splitIntoSegments(String input) {

@@ -74,7 +74,7 @@ public class OutputFormatDeduplicatorRule implements Rule {
         Set<FormatType> seenTypes = EnumSet.noneOf(FormatType.class);
         int[] removedCount = {0};
 
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> {
                     ReductionResult reduction = deduplicateNormalText(normalText, seenTypes, changes);

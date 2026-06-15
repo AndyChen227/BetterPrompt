@@ -37,7 +37,7 @@ public class DuplicateSentenceRemoverRule implements Rule {
         final boolean keepFirst = config == null ? true : config.getBooleanParam("keepFirst", true);
         final int[] removedCount = {0};
 
-        String result = ProtectedTextProcessor.transformOutsideMarkdownCode(
+        String result = ProtectedTextProcessor.transformOutsideProtectedText(
                 inputText,
                 normalText -> {
                     ReductionResult reduction = reduceNormalText(normalText, caseInsensitive, keepFirst, changes);

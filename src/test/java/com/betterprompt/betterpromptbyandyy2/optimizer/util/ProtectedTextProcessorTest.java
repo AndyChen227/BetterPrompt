@@ -254,6 +254,31 @@ class ProtectedTextProcessorTest {
     }
 
     @Test
+    void transformOutsideProtectedTextProtectsCodeAndQuotedText() {
+        String input = """
+                Change TWENTY outside, keep `TWENTY`, keep "TWENTY", and keep:
+
+                ```text
+                TWENTY
+                ```
+                """;
+        String expected = """
+                Change 20 outside, keep `TWENTY`, keep "TWENTY", and keep:
+
+                ```text
+                TWENTY
+                ```
+                """;
+
+        String output = ProtectedTextProcessor.transformOutsideProtectedText(
+                input,
+                text -> text.replace("TWENTY", "20")
+        );
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
     void nullEmptyAndNullTransformerInputsAreReturnedUnchanged() {
         assertThat(ProtectedTextProcessor.transformOutsideMarkdownCode(null, DANGEROUS_TRANSFORMER)).isNull();
         assertThat(ProtectedTextProcessor.transformOutsideMarkdownCode("", DANGEROUS_TRANSFORMER)).isEmpty();
