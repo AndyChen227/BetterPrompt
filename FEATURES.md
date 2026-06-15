@@ -1623,7 +1623,19 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 
 ---
 
-## 九、v1.7.0 验证说明
+## 九、Future / Advanced Rule Candidates
+
+### Structured Prompt Compressor（结构化 Prompt 压缩器）
+
+- 面向 structured prompts、prompt templates、system prompts、AI-generated prompts。
+- 未来可能压缩明显的 section heading、模板套话和装饰性分隔线。
+- 不适合作为普通自然语言 prompt 的默认规则。
+- 第一版如未来实现，应保持 conservative、protected-text-aware，并默认关闭。
+- 当前版本未实现，也不计入当前完成规则数量；当前已实现规则仍为 15 条。
+
+---
+
+## 十、v1.7.0 验证说明
 
 - `OpenAiChatClientTest`
 - `AiPromptGeneratorTest`

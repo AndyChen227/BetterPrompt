@@ -36,7 +36,6 @@ Protected text note: `FillerRemovalRule` is now also connected to the shared `Pr
 | 输出格式去重 | Output Format Deduplicator | 去除重复的输出格式要求，例如重复的列表、表格、JSON、Markdown 或代码块格式要求，保留每种格式第一次出现的要求 | 结构控制 | 第二阶段 | 已完成 |
 | 输出约束去重 | Constraint Deduplicator | 删除语义重复的输出约束，例如简洁、详细、一步步、简单易懂、例子要求；每类约束保留第一次出现的句子，删除后续重复项 | 结构控制 | 第二阶段 | 已完成 |
 | 指令冲突检测 | Instruction Conflict Detector | 检测互相冲突的输出要求，例如简洁 vs 详细、单句回答 vs 分步骤解释、JSON vs Markdown；当前版本只检测并提示，不自动修改 prompt | 结构控制 | 第二阶段 | 部分完成 |
-| 模板骨架压缩 | Prompt Skeleton Compressor | 压缩结构化 prompt 的模板标题，减少模板本身的 token 消耗 | 结构控制 | 第二阶段 | 未完成 |
 
 Sentence Budget and Length Control are powerful but destructive hard truncation tools, so they are now default-disabled and intended for manual use. They remain implemented, registered, and visible in the UI; their backend logic is still simple hard truncation and is not yet protected-text-aware.
 
@@ -74,6 +73,8 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Length Control | hard truncate，默认关闭 | protected-text-aware + importance-aware trimming |
 | Format Control | fixed replacements | implicit format intent + no-markdown/no-code detection |
 | Protected Text Safety Layer | code block / inline code / quoted text | JSON-like blocks / Markdown tables |
-| Prompt Skeleton Compressor | 未实现 | 未来 Level 2 rule |
+| Structured Prompt Compressor | Future / Advanced Rule | 未来评估是否作为高级可选规则，用于压缩结构化 prompt 的 section heading 和模板套话 |
 | Optional visual diff redesign | Page 3 当前纯文本最终对比 | 未来可重新设计更稳定的 quote-aware diff |
 | OpenAI client / Quality Check stability | v1.7.0 已完成统一调用层 | 后续可继续做 Quality Check evaluation refinement |
+
+Structured Prompt Compressor 不属于普通自然语言 prompt 的默认优化流程，后续作为 advanced rule 单独评估。

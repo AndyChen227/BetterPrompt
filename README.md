@@ -925,7 +925,7 @@ Future upgrade candidates:
 
 | Area | Direction |
 |------|-----------|
-| Prompt Skeleton Compressor | Compress structured prompt headings and repeated template scaffolding |
+| Structured Prompt Compressor | Future advanced rule for structured prompts / prompt templates; may compress obvious section headings and template scaffolding after further evaluation |
 | Local rule corpus expansion | Broaden offline pattern coverage without adding LLM API calls |
 | Externalized pattern libraries | Move selected Java pattern lists toward JSON/YAML configs such as `filler_patterns.json`, `semantic_compression_pairs.json`, `constraint_patterns.json`, `conflict_patterns.json`, and `format_patterns.json` |
 | Larger local datasets | Expand filler phrases, polite openers, closing remarks, verbose-to-concise pairs, constraint expressions, conflict patterns, and format instruction patterns |

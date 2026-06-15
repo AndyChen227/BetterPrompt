@@ -21,7 +21,7 @@
 - Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
 - OpenAI 调用架构：OpenAI HTTP 调用已集中到 `OpenAiChatClient`；AI Prompt Generator 和 Quality Check 不再各自维护 OpenAI HTTP / JSON helper。
 - Quality Check hardening：`/api/compare` validates request fields before casting，评分 JSON 继续使用 Jackson `ObjectMapper` / `JsonNode` 解析，scoring 请求使用 `temperature = 0.0` 降低评分波动。
-- 下一步：继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
+- 下一步：继续评估 Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
 
 ---
 
@@ -519,13 +519,14 @@
 - v1.7.0 OpenAI client refactor 完成。
 - 本版本不新增用户侧功能，不改变前端页面和 public API。
 - 主要提升 OpenAI 调用代码复用性、JSON 处理可靠性、Quality Check scoring 稳定性和后续维护性。
-- 后续可继续进入 Prompt Skeleton Compressor、protected text expansion、Quality Check 更细粒度评估等方向。
+- 后续可继续进入 Structured Prompt Compressor、protected text expansion、Quality Check 更细粒度评估等方向。
 
 ---
 
 ## 后续升级候选池
 
-- Prompt Skeleton Compressor：压缩结构化 prompt 的模板标题和重复骨架，减少模板本身的 token 消耗
+- Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
+- 设计判断：Structured Prompt Compressor 暂不进入当前 pipeline，因为 BetterPrompt 当前主要处理自然语言 prompt；该方向更适合未来面向结构化 prompt template 的高级可选规则。
 - 本地规则语料库扩展（Local Rule Corpus Expansion）：当前很多 rule 依赖固定 patterns；后续优先扩大本地 pattern library / phrase pair library / constraint corpus，而不是依赖外部 API
 - Instruction Conflict Detector → Resolver：从检测冲突升级为提供解决建议，但不直接自动改写用户 prompt
 - ProtectedTextProcessor 扩展：继续评估 JSON-like blocks / Markdown tables 保护范围
@@ -625,7 +626,7 @@
 
 ## 下一步行动
 
-1. 继续评估 Prompt Skeleton Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
+1. 继续评估 Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
 
 ---
 
