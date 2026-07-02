@@ -56,6 +56,12 @@
       <span class="crumb-num">④</span>
       <span class="crumb-label">Quality Check</span>
     </button>
+    <span class="crumb-arrow">›</span>
+    <!-- Page 5 是只读的 Benchmark 视图,始终可访问,不受 1-4 顺序向导的约束 -->
+    <button class="crumb" id="crumb5" onclick="crumbClick(5)">
+      <span class="crumb-num">⑤</span>
+      <span class="crumb-label">Benchmark</span>
+    </button>
   </div>
 
   <div class="nav-right">
@@ -171,14 +177,18 @@
             <div class="rule-desc">Removes greetings, openers, mid-text fillers &amp; closing remarks</div>
             <div class="rule-params" id="params-fillerRemoval">
               <div class="tier-group" data-rule="fillerRemoval" data-param="aggressiveness">
-                <button class="tier-btn" data-value="20">LOW</button>
-                <button class="tier-btn active" data-value="50">MID</button>
-                <button class="tier-btn" data-value="85">HIGH</button>
-              </div>
-              <div class="tier-hints">
-                <span>Greetings + 3 closings</span>
-                <span>+ polite openers + 5 closings</span>
-                <span>+ all openers + fillers + 4 closings</span>
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="20">LOW</button>
+                  <div class="tier-hint">Greetings + 3 closings</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn active" data-value="50">MID</button>
+                  <div class="tier-hint">+ polite openers + 5 closings</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="85">HIGH</button>
+                  <div class="tier-hint">+ all openers + fillers + 4 closings</div>
+                </div>
               </div>
             </div>
           </div>
@@ -237,14 +247,18 @@
             <div class="rule-desc">Replaces verbose phrases with concise ones</div>
             <div class="rule-params" id="params-semanticCompressor">
               <div class="tier-group" data-rule="semanticCompressor" data-param="compressionLevel">
-                <button class="tier-btn" data-value="20">LOW</button>
-                <button class="tier-btn active" data-value="50">MID</button>
-                <button class="tier-btn" data-value="85">HIGH</button>
-              </div>
-              <div class="tier-hints">
-                <span>8 substitutions</span>
-                <span>19 substitutions</span>
-                <span>29 substitutions</span>
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="20">LOW</button>
+                  <div class="tier-hint">8 substitutions</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn active" data-value="50">MID</button>
+                  <div class="tier-hint">19 substitutions</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="85">HIGH</button>
+                  <div class="tier-hint">29 substitutions</div>
+                </div>
               </div>
             </div>
           </div>
@@ -607,6 +621,60 @@
       <div class="qc-summary-score" id="qc-summary-score"></div>
       <div class="qc-verdict" id="qc-verdict"></div>
       <div class="qc-token-saving" id="qc-token-saving"></div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════
+     PAGE 5: BENCHMARK  — 只读评测视图,数据源自离线 harness
+     写入的 /benchmark-results.json 静态文件
+═══════════════════════════════════════════════════════════ -->
+<div id="page-5" class="page page-single" style="display:none;">
+  <div class="single-inner">
+
+    <div class="page-head-row">
+      <div>
+        <h1 class="page-title">Benchmark</h1>
+        <p class="page-subtitle">离线评测结果:总体压缩率、各规则贡献与单条明细</p>
+      </div>
+      <div class="page-head-btns">
+        <button class="btn btn-outline" onclick="goToPage(1)">← Back to Input</button>
+      </div>
+    </div>
+
+    <!-- 状态区:加载中 / 缺失数据的友好提示 -->
+    <div id="bmStatus"></div>
+
+    <!-- 顶部三张大数字卡:平均压缩率 / 累计节省 tokens / 样本数 -->
+    <div class="stats-bar cols-3" id="bmStatsBar" style="display:none;"></div>
+
+    <!-- 按规则贡献排序的横向条形图,复用 Page 3 的 canvas 画法 -->
+    <div class="applied-section" id="bmChartWrap" style="display:none;">
+      <div class="applied-title">Token Savings by Rule</div>
+      <div class="card chart-card">
+        <canvas id="bmChartCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Per-prompt 明细表 -->
+    <div class="applied-section" id="bmTableWrap" style="display:none;">
+      <div class="applied-title">Per-Prompt Details</div>
+      <div class="card">
+        <table class="bm-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th class="bm-num">Original Tokens</th>
+              <th class="bm-num">Final Tokens</th>
+              <th class="bm-num">Tokens Saved</th>
+              <th class="bm-num">Compression Rate</th>
+            </tr>
+          </thead>
+          <tbody id="bmTableBody"></tbody>
+        </table>
+      </div>
     </div>
 
   </div>

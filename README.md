@@ -21,6 +21,7 @@ BetterPrompt is a portfolio project built to demonstrate algorithm design and so
 - [API Reference](#api-reference)
 - [Tech Stack](#tech-stack)
 - [Getting Started](#getting-started)
+- [Benchmark](#benchmark)
 - [Roadmap](#roadmap)
 - [Engineering Decisions](#engineering-decisions)
 
@@ -40,7 +41,7 @@ This project models the optimization process as a **configurable pipeline of dis
 
 ## Features
 
-### Four-Page UI
+### Five-Page UI
 
 **Page 1 — Input & Configuration**
 - Paste or generate a prompt in the left column
@@ -73,6 +74,14 @@ This project models the optimization process as a **configurable pipeline of dis
 - Token Efficiency Gain: quantifies optimization as `(quality/token after − quality/token before) / efficiency before × 100%`
 - Four-level verdict: 显著提升 (≥20%) / 轻微提升 (≥5%) / 无明显变化 (≥−5%) / 优化后变差 (<−5%)
 - AI natural-language analysis: 3–5 sentence Chinese summary of what specifically changed across all three dimensions
+
+**Page 5 — Benchmark**
+- Read-only view of offline benchmark results produced by the `@Tag("benchmark")` harness
+- Top row shows three summary cards: average compression rate, total tokens saved, and sample count
+- Middle section renders a horizontal bar chart of per-rule contribution, sorted descending, drawn with the same vanilla-canvas routine used on Page 3
+- Bottom section is a per-prompt table listing `id`, original tokens, final tokens, tokens saved, and compression rate; rows with `compressionRate < 0` are highlighted in the shared danger colour
+- Data is fetched from the static file `/benchmark-results.json`; when the file is missing the page shows a friendly "尚无评测结果，请先运行 benchmark" message instead of erroring
+- Page 5 is a standalone read-only view — it is always reachable from the top nav and does not require the sequential wizard on Pages 1–4 to be completed
 
 ### Prompt Generator
 
@@ -899,6 +908,45 @@ Open `http://localhost:8080` in your browser.
 
 ---
 
+## Benchmark
+
+v1.8.0 introduces an offline benchmark harness that treats the optimizer as a black box and measures its effectiveness on a fixed dataset.
+
+### Harness
+
+- Implemented as a `@SpringBootTest`-based test tagged `@Tag("benchmark")`, located under `src/test/java/.../benchmark/`
+- Autowires the production `RuleEngine` — no rule, engine, optimizer, or model class is modified
+- Reads prompts from `benchmark/dataset/prompts.json`, runs each one through `RuleEngine.optimize(...)`, and writes two artefacts to `benchmark/results/`:
+  - `benchmark-results.json` — machine-readable, structured as `overall` / `byRule` / `perPrompt`
+  - `benchmark-report.md` — human-readable summary of the same run
+- The `benchmark/results/` directory is gitignored. A static copy at `src/main/resources/static/benchmark-results.json` is committed explicitly so Page 5 has data to render.
+
+### Findings (v1.8.0)
+
+Two datasets were run through the harness:
+
+| Dataset | Samples | Avg compression rate | Total tokens saved | Rules triggered |
+|---------|---------|----------------------|--------------------|-----------------|
+| Synthetic English stress prompts | 4 | 22.1% | 28 | 5 / 15 |
+| Real-world Chinese prompts | 16 | 0.0% | 0 | 0 / 15 |
+
+The Chinese dataset produced a `triggeredCount = 0` for every one of the 15 rules. The cause is that the rule library is English-centric:
+
+- Filler, semantic compression, format control, constraint, and conflict pattern tables are all English word lists
+- Sentence splitting uses ASCII `.?!` while real Chinese text uses the full-width forms `。？！`
+- `DuplicatePhraseReducerRule`, `LengthControlRule`, and other rules tokenize with `split("\\s+")`, which does not split Chinese text (Chinese has no space-delimited word boundaries)
+
+**Conclusion.** The optimizer is effective on the English inputs it was designed for (~22% average compression), but is effectively a no-op on real Chinese inputs (0% compression, zero rule triggers). This is a coverage problem in the rule library, not a design problem in the engine — `RuleEngine`, `RuleConfig`, `TokenCounter`, and `ProtectedTextProcessor` all continue to work correctly.
+
+### New direction
+
+- BetterPrompt's scope is being officially extended from an "English prompt optimizer" to a "bilingual (Chinese + English) prompt optimizer"
+- Multilingual support is being promoted from a low-priority roadmap item to the current top priority
+- The implementation strategy is to add dedicated Chinese rule classes (for example `ChineseFillerRemovalRule`) alongside the existing English ones rather than modifying the current English rules — preserving each rule's single responsibility and the existing "add a rule by touching only `RuleRegistryConfig`" architectural constraint
+- The first step is a Chinese-language Filler Removal rule (a "swap the word list" change with the lowest risk profile), using the benchmark to verify that it lifts the Chinese compression rate above 0%
+
+---
+
 ## Roadmap
 
 - [x] v1.0.0–v1.2.0 — Spring Boot project scaffold, REST API skeleton, Level 1 & 2 rules, Prompt Generator, three-page SPA (tag: v1.0.4)
@@ -920,6 +968,7 @@ Open `http://localhost:8080` in your browser.
 - [x] v1.6.1 — Rule defaults and robustness patch: protected filler removal, hard truncation rules default-disabled, and safer Quality Check request/JSON handling
 - [x] v1.6.2 — Core Stability Cleanup: TaskAnalyzer WRITING classification fix, `RuleConfig.getDoubleParam(...)`, RuleEngine status preservation, protected text API naming cleanup, and focused regression tests
 - [x] v1.7.0 — OpenAI Client Refactor + Quality Check Stability: shared `OpenAiChatClient`, Jackson-based OpenAI request/response handling, and `temperature = 0.0` scoring
+- [x] v1.8.0 — Offline benchmark harness (`@SpringBootTest` + `@Tag("benchmark")`) and read-only Page 5 "Benchmark"; zero-invasion (no rule/engine/optimizer/model change); benchmark also surfaced that the current rule library is English-centric (0.0% avg compression on real Chinese prompts) and promoted bilingual support to the top-priority direction
 
 Future upgrade candidates:
 
@@ -936,7 +985,7 @@ Future upgrade candidates:
 | Quality Check refinement | Improve evaluation granularity while keeping the response shape stable |
 | Visual diff redesign | Optional future quote-aware visual diff for final result comparison |
 | Semantic coverage | Explore semantic-similarity based compression and deduplication |
-| Multilingual support | Add multilingual prompt optimization for filler, compression, constraints, and conflicts |
+| Multilingual support (now top priority, promoted in v1.8.0) | Add dedicated Chinese rule classes alongside the existing English ones, starting with a Chinese Filler Removal rule; verify each step against the offline benchmark |
 
 ---
 

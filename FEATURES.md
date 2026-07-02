@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.7.0
+# BetterPrompt 功能清单 v1.8.0
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -16,11 +16,14 @@
 | REST API | 4 | 4 | 0 | 0 |
 | 前端 UI | 5 | 5 | 0 | 0 |
 | 质量对比（Quality Check） | 6 | 6 | 0 | 0 |
-| **合计** | **36** | **29** | **7** | **0** |
+| 评测能力（Benchmark） | 2 | 2 | 0 | 0 |
+| **合计** | **38** | **31** | **7** | **0** |
 
 当前规则架构保持 15 rules。前端默认启用 13/15 rules；`SentenceBudgetRule` 和 `LengthControlRule` 已实现但默认关闭，避免普通优化流程意外 hard truncation，用户可手动启用。
 
 v1.7.0 是 backend architecture / stability 更新，不新增用户侧页面或规则。OpenAI Chat Completions 调用已统一到 `OpenAiChatClient`，`AiPromptGenerator` 和 `QualityComparisonController` 共享该 service；request JSON 使用 Jackson `ObjectMapper` 构造，response JSON 使用 Jackson `JsonNode` 解析。
+
+v1.8.0 新增离线评测能力和只读 Page 5 Benchmark。评测 harness 通过 `@SpringBootTest + @Tag("benchmark")` autowire 真实 `RuleEngine`，把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 `benchmark-results.json` 与 `benchmark-report.md`。Page 5 只读展示 overall / byRule / perPrompt 三层结果，负压缩率标红。本版本零侵入：未改动任何 rule / engine / optimizer / model 代码，只新增 test 代码与前端 static 文件。评测同时暴露了现有规则库对真实中文 prompt 无效的问题（详见"十一、Benchmark 评测能力与关键发现"）。
 
 ---
 
@@ -1646,4 +1649,84 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 
 ---
 
-*最后更新：2026/6/15 · 维护人：Andy*
+## 十一、Benchmark 评测能力与关键发现（v1.8.0）
+
+### 11.1 离线评测 harness
+✅ 已完成并测试
+
+**实现位置：**
+- `src/test/java/com/betterprompt/betterpromptbyandyy2/benchmark/`
+
+**设计原则：**
+- 使用 `@SpringBootTest + @Tag("benchmark")`，通过 Spring 上下文 autowire 生产环境的 `RuleEngine`。
+- 把优化器当黑盒调用：读取 `benchmark/dataset/prompts.json`，逐条送入 `RuleEngine.optimize(...)`，收集 `OptimizationResult`。
+- 只依赖公共 API 与 `RuleEngine`，不引用任何规则内部实现，也不改动 `src/main` 下任何代码。
+
+**产出：**
+- `benchmark/results/benchmark-results.json`：机器可读，结构为 `overall` / `byRule` / `perPrompt` 三层。
+  - `overall`：`sampleCount`、`totalOriginalTokens`、`totalFinalTokens`、`totalTokensSaved`、`avgCompressionRate`、`medianCompressionRate`、`minCompressionRate`、`maxCompressionRate`、`avgTokensSavedPerPrompt`。
+  - `byRule`：每条 rule 的 `totalTokensSaved`、`triggeredCount`、`avgTokensSavedWhenTriggered`。
+  - `perPrompt`：每条样本的 `id`、`source`、`originalTokens`、`finalTokens`、`tokensSaved`、`compressionRate`、`byRule`。
+- `benchmark/results/benchmark-report.md`：人类可读，包含摘要与逐条结果。
+
+**运行方式：**
+- 通过 `.\mvnw.cmd -Dtest=... -Dgroups=benchmark test` 触发。
+- benchmark 生成物默认写入 `benchmark/results/`，在 `.gitignore` 中被排除。
+- 前端 Page 5 依赖的静态副本 `src/main/resources/static/benchmark-results.json` 显式允许提交。
+
+### 11.2 Page 5 Benchmark（前端只读视图）
+✅ 已完成并测试
+
+**页面结构：**
+- 顶部三张大数字卡（`stats-bar.cols-3`）：Avg Compression Rate（%）、Total Tokens Saved、Sample Count。
+- 中间横向条形图：使用与 Page 3 相同的原生 canvas 画法，按 `byRule.totalTokensSaved` 降序排序。
+- 底部 per-prompt 明细表：列为 `id`、`originalTokens`、`finalTokens`、`tokensSaved`、`compressionRate`；`compressionRate < 0` 的行使用 `--danger` 变量高亮，直接复用 `style.css` 已有的警示色。
+
+**数据通路：**
+- 前端直接 `fetch('/benchmark-results.json', { cache: 'no-store' })`，无新增 controller。
+- 静态副本不存在或 fetch 失败时，页面显示 "尚无评测结果，请先运行 benchmark" 友好提示，不白屏、不报错。
+
+**导航：**
+- 在现有面包屑加入 `⑤ Benchmark`；Page 5 是独立只读视图，始终可访问，不受 Page 1→4 顺序向导的约束。
+
+**零侵入范围：**
+- 只新增 `src/test/java/.../benchmark/` 下 harness 代码、`benchmark/` 目录下数据集与产物、以及 `index.html` / `app.js` / `style.css` 的增量修改。
+- 未改动任何 `src/main/java` 下的 rule / engine / optimizer / model 代码。
+
+### 11.3 关键发现：现有规则库为英文中心，对真实中文 prompt 无效
+
+**评测结果：**
+
+| 数据集 | 样本数 | avg compressionRate | totalTokensSaved | 触发规则数 |
+|--------|--------|---------------------|------------------|------------|
+| 英文压力样本（故意造来触发规则） | 4 | 22.1% | 28 | 5 / 15（Duplicate Sentence Remover / Filler Removal / Case Normalizer / Semantic Compressor / Duplicate Phrase Reducer） |
+| 真实中文 prompt | 16 | 0.0% | 0 | 0 / 15 |
+
+**根因分析：**
+- filler / semantic compressor / format control / constraint / conflict 词表全部为英文。
+- 句子切分规则使用 `.?!` 作为句末标点，而中文实际使用全角 `。？！`。
+- `DuplicatePhraseReducerRule`、`LengthControlRule` 等多处分词依赖 `split("\\s+")`，而中文自然文本没有空格分词。
+
+**结论：**
+- 优化器在为它设计的英文输入上是有效的（平均压缩率约 22%）。
+- 对真实中文输入几乎不工作（平均压缩率 0%，全部规则 `triggeredCount = 0`）。
+- 这是"规则库覆盖问题"，不是"引擎架构问题"：`RuleEngine`、`RuleConfig`、`TokenCounter`、`ProtectedTextProcessor` 都不需要改动。
+
+### 11.4 新方向：中英双语 prompt 优化器
+
+- 项目定位从"英文 prompt 优化器"扩展为"中英双语 prompt 优化器"。
+- 多语言支持从路线图低优先级项，提升为当前最高优先级。
+- 实施策略：新建独立中文规则类（例如 `ChineseFillerRemovalRule`、后续可能的 `ChineseSemanticCompressorRule`），而不是改造现有英文规则类。
+  - 保持每条规则的单一职责：英文 filler 和中文 filler 在词表、句子切分、分词方式上完全不同，塞进同一个类只会让规则变成大杂烩。
+  - 保留"加规则只改 `RuleRegistryConfig`"的架构风格：新增中文规则不动任何现有 Java 文件、不动任何前端硬编码列表以外的逻辑。
+- 第一步：先做中文版 Filler Removal，属于"换词表即可"类改动，风险最低；用它把中文样本的压缩率从 0 顶起来，作为双语能力的第一个可量化验证。
+
+### 11.5 v1.8.0 验证说明
+- 通过 `.\mvnw.cmd -Dtest=... -Dgroups=benchmark test` 使用本地 wrapper 缓存执行 harness 通过，产出 `benchmark-results.json` 与 `benchmark-report.md`。
+- 浏览器打开 `http://localhost:8080` 后 Page 5 可正常渲染 4-sample 英文评测数据；`compressionRate = -2.6%` 的行确认标红。
+- 静态副本不存在时可复现 "尚无评测结果，请先运行 benchmark" 提示，不白屏、不报错。
+- 未改动 `src/main/java` 下任何文件；改动范围仅限 `src/test/`、`benchmark/`、`src/main/resources/static/`、四个 `.md`、`.gitignore`。
+
+---
+
+*最后更新：2026/7/1 · 维护人：Andy*

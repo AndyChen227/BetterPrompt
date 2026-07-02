@@ -2,9 +2,11 @@
 
 **第一阶段（Level 1）** 处理输入本身的内容，删除和替换无用的词句；**第二阶段（Level 2）** 控制输出的结构和长度，约束 prompt 的格式和体积。
 
-当前版本：v1.7.0。
+当前版本：v1.8.0。
 
 v1.7.0 稳定性更新：本版本未新增用户侧页面或规则，主要将 OpenAI 调用统一到 `OpenAiChatClient`，提升 AI Prompt Generator 和 Quality Check 的可维护性，并通过 `temperature=0` 的评分请求提升 Quality Check 稳定性。已通过本地验证。
+
+v1.8.0 新增评测能力：新增离线评测 harness（`@SpringBootTest + @Tag("benchmark")`），autowire 真实 `RuleEngine` 把优化器当黑盒批量跑数据集，产出 `benchmark-results.json` 与 `benchmark-report.md`；前端新增只读 Page 5 "Benchmark"，展示 overall / byRule / perPrompt 三层数据，负压缩率标红。本版本零侵入，未改动任何 rule / engine / optimizer / model 代码。评测同时得出关键发现：现有规则库为英文中心，对真实中文 prompt 平均压缩率 0.0%；因此项目定位正式扩展为"中英双语 prompt 优化器"，多语言支持由低优先级升为当前最高优先级，第一步先做中文版 Filler Removal。
 
 ## 输入优化 — 删掉 prompt 里没用的词和句子
 
@@ -53,6 +55,15 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 
 这样可以避免 quote protection、重复短语、局部短语替换、标点粘连等场景下的视觉误导。Page 2 继续承担详细 rule-level 解释和变化审计：每个 rule 的 before / after、changes made、tokens saved 仍可逐步查看。Page 3 聚焦最终 token 统计、压缩率、最终 prompt 对比和 Quality Check 入口。
 
+## 评测能力 — 用离线 benchmark 量化优化器效果
+
+| 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
+|---------|---------|---------|------|------|---------|
+| 离线评测 harness | Benchmark Harness | 通过 `@SpringBootTest + @Tag("benchmark")` autowire 真实 `RuleEngine`，把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 overall / byRule / perPrompt 三层评测数据 | 评测能力 | v1.8.0 | 已完成 |
+| Page 5 Benchmark 视图 | Page 5 Benchmark | 前端只读页面，展示评测结果：顶部三张卡（平均压缩率 / 总节省 tokens / 样本数）+ 按规则贡献排序的横向条形图 + per-prompt 明细表，负压缩率行标红 | 评测能力 | v1.8.0 | 已完成 |
+
+关键发现（v1.8.0）：4 条英文压力样本平均压缩率约 22.1%，16 条真实中文 prompt 平均压缩率 0.0%、总节省 0 token，15 条规则全部 `triggeredCount = 0`。根因是现有规则库为英文中心：filler / semantic / format 词表是英文；句子切分用 `.?!` 而中文使用 `。？！`；多处分词依赖 `split("\\s+")` 而中文无空格。因此项目定位从"英文 prompt 优化器"扩展为"中英双语 prompt 优化器"，多语言支持从路线图低优先级项提升为当前最高优先级。实施策略是新建独立中文规则类（例如 `ChineseFillerRemovalRule`），不改造现有英文规则类，保持单一职责和"加规则只改 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal 作为可量化验证。
+
 ## 后续升级路线图
 
 | 模块 | 当前状态 | 下一步升级方向 |
@@ -76,5 +87,7 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Structured Prompt Compressor | Future / Advanced Rule | 未来评估是否作为高级可选规则，用于压缩结构化 prompt 的 section heading 和模板套话 |
 | Optional visual diff redesign | Page 3 当前纯文本最终对比 | 未来可重新设计更稳定的 quote-aware diff |
 | OpenAI client / Quality Check stability | v1.7.0 已完成统一调用层 | 后续可继续做 Quality Check evaluation refinement |
+| Benchmark harness / Page 5 | v1.8.0 已完成离线 harness 与只读 Page 5 | 扩大 benchmark 中文样本；用 benchmark 验证后续每一条中文规则改动 |
+| 中英双语支持（当前最高优先级） | v1.8.0 benchmark 证实真实中文 prompt 平均压缩率 0.0% | 新建独立中文规则类（首推 `ChineseFillerRemovalRule`），保持单一职责；不改造现有英文规则类 |
 
 Structured Prompt Compressor 不属于普通自然语言 prompt 的默认优化流程，后续作为 advanced rule 单独评估。

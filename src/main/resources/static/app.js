@@ -403,8 +403,9 @@ function setTierParam(ruleId, paramKey, value) {
 // ═══════════════════════════════════════════════════════════════
 
 function goToPage(n) {
-  // Can only go to completed pages or current page
-  if (n > 1 && !state.completedPages.has(n - 1) && n !== state.currentPage) return;
+  // Can only go to completed pages or current page.
+  // Page 5 (Benchmark) 是独立只读视图,始终可跳转,不受 1→4 顺序向导约束。
+  if (n > 1 && n !== 5 && !state.completedPages.has(n - 1) && n !== state.currentPage) return;
 
   document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
   const target = $(`page-${n}`);
@@ -414,17 +415,22 @@ function goToPage(n) {
   }
   state.currentPage = n;
   updateCrumbs();
+
+  // 进入 Benchmark 页时按需加载评测结果
+  if (n === 5) loadBenchmark();
 }
 
 function crumbClick(n) {
   if (n === state.currentPage) return;
-  if (n < state.currentPage || state.completedPages.has(n)) {
+  // Benchmark 页任何时候都可点开
+  if (n === 5 || n < state.currentPage || state.completedPages.has(n)) {
     goToPage(n);
   }
 }
 
 function updateCrumbs() {
-  [1, 2, 3, 4].forEach(n => {
+  const CRUMB_NUMS = ['①','②','③','④','⑤'];
+  [1, 2, 3, 4, 5].forEach(n => {
     const el = $(`crumb${n}`);
     if (!el) return;
     el.className = 'crumb';
@@ -433,11 +439,12 @@ function updateCrumbs() {
     if (n === state.currentPage) {
       el.classList.add('active');
       if (numEl) numEl.textContent = `⬤`;
-    } else if (state.completedPages.has(n)) {
+    } else if (n !== 5 && state.completedPages.has(n)) {
+      // 5 号页面不参与"已完成"标记,始终显示序号
       el.classList.add('done');
       if (numEl) numEl.textContent = `✓`;
     } else {
-      if (numEl) numEl.textContent = `${['①','②','③','④'][n-1]}`;
+      if (numEl) numEl.textContent = CRUMB_NUMS[n - 1];
     }
   });
 }
@@ -1252,6 +1259,122 @@ function verdictClass(verdict) {
   if (verdict === '无明显变化') return 'verdict-neutral';
   return 'verdict-bad';
 }
+
+// ═══════════════════════════════════════════════════════════════
+// PAGE 5: BENCHMARK
+// 数据源为离线 harness 已写入 static 目录的 benchmark-results.json,
+// 前端直接 fetch 静态路径,无需新增 controller。
+// ═══════════════════════════════════════════════════════════════
+
+// 缓存已加载的评测结果,避免重复请求
+let benchmarkData = null;
+
+async function loadBenchmark() {
+  // 已加载过则直接复用缓存,重新渲染以保证 canvas 尺寸随窗口更新
+  if (benchmarkData) {
+    renderBenchmark(benchmarkData);
+    return;
+  }
+
+  const statusEl = $('bmStatus');
+  statusEl.innerHTML = '<div class="qc-loading"><span class="spinner-dark"></span>正在加载评测结果…</div>';
+
+  try {
+    const res = await fetch('/benchmark-results.json', { cache: 'no-store' });
+    // 静态文件不存在时后端会返回 404;此时给出友好提示,不抛异常
+    if (!res.ok) {
+      showBenchmarkEmpty('尚无评测结果,请先运行 benchmark。');
+      return;
+    }
+    const data = await res.json();
+    benchmarkData = data;
+    statusEl.innerHTML = '';
+    renderBenchmark(data);
+  } catch (err) {
+    // 网络异常或 JSON 解析失败,同样只提示不报错
+    showBenchmarkEmpty('尚无评测结果,请先运行 benchmark。');
+  }
+}
+
+function showBenchmarkEmpty(msg) {
+  $('bmStatus').innerHTML = `<div class="bm-empty">${escHtml(msg)}</div>`;
+  $('bmStatsBar').style.display  = 'none';
+  $('bmChartWrap').style.display = 'none';
+  $('bmTableWrap').style.display = 'none';
+}
+
+function renderBenchmark(data) {
+  const overall     = data.overall     || {};
+  const byRule      = data.byRule      || [];
+  const perPrompt   = data.perPrompt   || [];
+  const sampleCount = data.sampleCount != null ? data.sampleCount : (overall.sampleCount || 0);
+
+  // 顶部三张大数字卡:平均压缩率 / 总节省 tokens / 样本数
+  const avgRate = overall.avgCompressionRate != null ? overall.avgCompressionRate : 0;
+  const totalSaved = overall.totalTokensSaved != null ? overall.totalTokensSaved : 0;
+  const avgRateCls = avgRate < 0 ? 'red' : 'green';
+
+  $('bmStatsBar').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-num ${avgRateCls}">${Number(avgRate).toFixed(1)}%</div>
+      <div class="stat-lbl">Avg Compression Rate</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num green">${totalSaved}</div>
+      <div class="stat-lbl">Total Tokens Saved</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num blue">${sampleCount}</div>
+      <div class="stat-lbl">Sample Count</div>
+    </div>
+  `;
+  $('bmStatsBar').style.display = 'grid';
+
+  // 按贡献降序排序,复用 Page 3 的 drawChart(接收 { ruleName: value } 对象)
+  const sorted = [...byRule].sort((a, b) =>
+    (b.totalTokensSaved || 0) - (a.totalTokensSaved || 0)
+  );
+  const chartObj = {};
+  sorted.forEach(r => { chartObj[r.ruleName] = r.totalTokensSaved || 0; });
+  $('bmChartWrap').style.display = 'block';
+  drawChart('bmChartCanvas', chartObj);
+
+  // Per-prompt 明细表:负压缩率行用醒目警示色
+  const rows = perPrompt.map(p => {
+    const rate = p.compressionRate != null ? p.compressionRate : 0;
+    const warnCls = rate < 0 ? 'bm-warn' : '';
+    return `
+      <tr>
+        <td>${escHtml(p.id || '')}</td>
+        <td class="bm-num">${p.originalTokens != null ? p.originalTokens : 0}</td>
+        <td class="bm-num">${p.finalTokens    != null ? p.finalTokens    : 0}</td>
+        <td class="bm-num">${p.tokensSaved    != null ? p.tokensSaved    : 0}</td>
+        <td class="bm-num ${warnCls}">${Number(rate).toFixed(1)}%</td>
+      </tr>
+    `;
+  }).join('');
+  $('bmTableBody').innerHTML = rows || `
+    <tr><td colspan="5" class="bm-empty">无 per-prompt 数据。</td></tr>
+  `;
+  $('bmTableWrap').style.display = 'block';
+}
+
+// 窗口尺寸变化时重绘 Benchmark 页的 canvas(与 Page 3 逻辑一致)。
+// 独立的 timer 变量,避免与上方 Page 3 的 resize 防抖互相取消。
+let bmResizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(bmResizeTimer);
+  bmResizeTimer = setTimeout(() => {
+    if (state.currentPage === 5 && benchmarkData && benchmarkData.byRule) {
+      const sorted = [...benchmarkData.byRule].sort((a, b) =>
+        (b.totalTokensSaved || 0) - (a.totalTokensSaved || 0)
+      );
+      const chartObj = {};
+      sorted.forEach(r => { chartObj[r.ruleName] = r.totalTokensSaved || 0; });
+      drawChart('bmChartCanvas', chartObj);
+    }
+  }, 150);
+});
 
 // ═══════════════════════════════════════════════════════════════
 // BOOT

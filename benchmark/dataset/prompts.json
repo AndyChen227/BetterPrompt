@@ -1,0 +1,82 @@
+[
+  {
+    "id": "real-zh-001",
+    "source": "real-zh",
+    "prompt": "你可以解释一下这道题目是什么意思吗？先不要给我思路和代码，我想先自己想一想"
+  },
+  {
+    "id": "real-zh-002",
+    "source": "real-zh",
+    "prompt": "那该怎么做？我们要考虑的是这个 s string 的其中一部分里面有多少0或者1，怎么用一个循环解决？我不会"
+  },
+  {
+    "id": "real-zh-003",
+    "source": "real-zh",
+    "prompt": "这题该怎么做，他说我超时间了"
+  },
+  {
+    "id": "real-zh-004",
+    "source": "real-zh",
+    "prompt": "这样吗，然后呢？"
+  },
+  {
+    "id": "real-zh-005",
+    "source": "real-zh",
+    "prompt": "你知道怎么把行和列反转吗？不要直接给我代码和逻辑，提示我一下该怎么做"
+  },
+  {
+    "id": "real-zh-006",
+    "source": "real-zh",
+    "prompt": "这道题呢，可以给一些思路吗？"
+  },
+  {
+    "id": "real-zh-007",
+    "source": "real-zh",
+    "prompt": "我有一个问题，为什么不用考虑别的，如果这个数字是两个非质数的积呢？"
+  },
+  {
+    "id": "real-zh-008",
+    "source": "real-zh",
+    "prompt": "如何把一个有大写，有小写的string全部变成小写？该用什么语法？我学的是java"
+  },
+  {
+    "id": "real-zh-009",
+    "source": "real-zh",
+    "prompt": "这个咋做？为什么是2"
+  },
+  {
+    "id": "real-zh-010",
+    "source": "real-zh",
+    "prompt": "这种类型得该咋做？请给我思路和公式，不要给出完整得解答和过程，我要自己学会怎么做"
+  },
+  {
+    "id": "real-zh-011",
+    "source": "real-zh",
+    "prompt": "这种题目，怎么知道是不是conservative？你可以告诉我做题思路和方法吗"
+  },
+  {
+    "id": "real-zh-012",
+    "source": "real-zh",
+    "prompt": "这是为什么？我是一个愚蠢的学生，你可以简单推导一下这个公式吗，必要的话可以配合图片"
+  },
+  {
+    "id": "real-zh-013",
+    "source": "real-zh",
+    "prompt": "这种题的做法是什么样的？我感觉我对这个知识点完全不熟悉，请给我详细的思路，步骤和做题流程，但是可以先不要给我答案"
+  },
+  {
+    "id": "real-zh-014",
+    "source": "real-zh",
+    "prompt": "那这边的F有啥用？不是求法向量需要的吗，F是干哈的"
+  },
+  {
+    "id": "real-zh-015",
+    "source": "real-zh",
+    "prompt": "可以给出完整的做题解析吗，我和我自己做的比较一下"
+  },
+  {
+    "id": "real-zh-016",
+    "source": "real-zh",
+    "prompt": "我怎么知道什么时候用green，什么时候用divergence，什么时候用stokes"
+  }
+]

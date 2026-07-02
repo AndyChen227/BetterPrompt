@@ -34,3 +34,9 @@ build/
 
 # Claude Code metadata
 .claude/
+
+# Benchmark harness output (v1.8.0)
+# The harness writes generated results here; do not commit the raw run outputs.
+benchmark/results/
+# Page 5 loads this static copy — must remain tracked.
+!src/main/resources/static/benchmark-results.json

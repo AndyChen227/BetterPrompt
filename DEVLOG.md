@@ -1,4 +1,4 @@
-# BetterPrompt 开发日志
+  # BetterPrompt 开发日志
 
 > 持续记录项目从 0 到 1 的搭建过程。
 >
@@ -14,14 +14,17 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.7.0
-- 当前阶段：已完成 v1.6.2 core stability cleanup 和 v1.7.0 OpenAI client refactor。
+- 当前版本：v1.8.0
+- 当前阶段：已完成 v1.7.0 OpenAI client refactor 和 v1.8.0 离线评测 harness + Page 5 Benchmark。
 - 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）
 - 默认启用规则数：前端默认 13/15 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
 - Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
 - OpenAI 调用架构：OpenAI HTTP 调用已集中到 `OpenAiChatClient`；AI Prompt Generator 和 Quality Check 不再各自维护 OpenAI HTTP / JSON helper。
 - Quality Check hardening：`/api/compare` validates request fields before casting，评分 JSON 继续使用 Jackson `ObjectMapper` / `JsonNode` 解析，scoring 请求使用 `temperature = 0.0` 降低评分波动。
-- 下一步：继续评估 Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护，以及未来 SentenceBudgetRule / LengthControlRule protected-text-aware upgrades。
+- v1.8.0 Benchmark 能力：新增 `@SpringBootTest + @Tag("benchmark")` 离线评测 harness，autowire 真实 `RuleEngine` 把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 `benchmark-results.json` 和 `benchmark-report.md`；前端新增只读 Page 5 Benchmark，展示 overall / byRule / perPrompt 三层数据，负压缩率标红。全程零侵入，只新增 test 代码与前端 static 文件，未改动任何 `src/main` 下规则 / 引擎 / model。
+- v1.8.0 关键发现：4 条英文压力样本平均压缩率约 22.1%；16 条真实中文 prompt 平均压缩率 0.0%、总节省 0 token、15 条规则全部 triggeredCount=0。原因是现有规则库英文中心：filler / semantic / format 词表是英文、句子切分用 `.?!` 而中文用 `。？！`、多处分词依赖 `split("\\s+")` 而中文无空格。结论：优化器在为它设计的英文输入上有效，对真实中文输入几乎不工作。
+- 新方向：项目定位从"英文 prompt 优化器"正式扩展为"中英双语 prompt 优化器"；多语言支持从路线图低优先级项提升为当前最高优先级；实施策略为新建独立中文规则类（不改造现有英文规则类），保持单一职责和"加规则只动 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal，用它把中文压缩率从 0 顶起来作为验证。
+- 下一步：实施中文版 Filler Removal 规则类；继续扩大 benchmark 中文样本；后续再评估中文版 Semantic Compressor / Sentence 切分器等；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
 
 ---
 
@@ -523,6 +526,42 @@
 
 ---
 
+### ✅ v1.8.0 — 离线评测 harness + Page 5 Benchmark + 中文覆盖发现（2026/7/1）
+
+产出：
+- 新增离线评测 harness：`@SpringBootTest + @Tag("benchmark")` 加载真实 Spring 上下文，autowire 生产环境的 `RuleEngine`，把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`。
+- 产出两份评测报告：机器可读的 `benchmark/results/benchmark-results.json`（overall / byRule / perPrompt 三层结构）和人类可读的 `benchmark/results/benchmark-report.md`。
+- 前端新增 Page 5 "Benchmark"（只读）：顶部三张卡展示 avg compression rate / total tokens saved / sample count；中间用 Page 3 同一套原生 canvas 画法绘制按规则贡献排序的横向条形图；底部 per-prompt 明细表，对 `compressionRate < 0` 的行用 `--danger` 变量高亮显示。
+- 数据通路：将 `benchmark-results.json` 复制到 `src/main/resources/static/benchmark-results.json`，前端 fetch 静态路径，不新增任何 controller；fetch 失败时显示 "尚无评测结果，请先运行 benchmark" 友好提示。
+- 零侵入范围界定：本次只新增 `src/test/java/.../benchmark/` 下的评测代码、`benchmark/` 目录下的数据集与产物、以及前端三个 static 文件的增量；未改动任何 `src/main` 下的 rule / engine / optimizer / model 逻辑。
+- 配置 `.gitignore`：忽略 `benchmark/results/` 目录（harness 生成物），同时显式保留 `src/main/resources/static/benchmark-results.json`（Page 5 依赖）。
+
+关键发现（这是本次最重要的记录）：
+- 4 条英文压力样本（故意造来触发规则）跑 benchmark，平均压缩率 22.1%，`totalTokensSaved = 28`，最大压缩率 40.7%，最小压缩率 -2.6%。
+- 16 条真实中文 prompt 跑 benchmark，平均压缩率 0.0%，`totalTokensSaved = 0`，15 条规则全部 `triggeredCount = 0`。
+- 根因：现有规则库是英文中心的。
+  - filler / semantic compressor / format control / constraint / conflict 词表全部为英文。
+  - 句子切分依赖 `.?!` 而中文实际使用全角 `。？！`。
+  - `DuplicatePhraseReducerRule`、`LengthControlRule` 等多处分词依赖 `split("\\s+")`，而中文自然文本没有空格分词。
+- 结论：优化器在为它设计的英文输入上是有效的（压缩率 ~22%），但对真实中文输入几乎不工作（压缩率 0%）。
+
+决策与新方向：
+- 项目定位从"英文 prompt 优化器"正式扩展为"中英双语 prompt 优化器"。
+- 多语言支持从路线图的低优先级项，提升为当前最高优先级。
+- 实施策略：新建独立的中文规则类（例如 `ChineseFillerRemovalRule`），而不是改造现有英文规则类，以保持每条规则的单一职责，也保留"加规则只改 `RuleRegistryConfig`"的架构风格。
+- 第一步：先做中文版 Filler Removal，属于"换词表即可"类改动，风险最低；用它把中文样本的压缩率从 0 顶起来，作为双语能力的第一个可量化验证。
+
+验证：
+- 在当前 shell 下用 `.\mvnw.cmd -Dtest=... -Dgroups=benchmark test` 通过本地 wrapper 缓存执行 harness，成功产出 `benchmark-results.json` 与 `benchmark-report.md`。
+- Page 5 在浏览器打开 `http://localhost:8080` 后可正常渲染 4-sample 英文评测数据；`compressionRate = -2.6%` 的行确认标红。
+- 未运行 harness 时清空 `src/main/resources/static/benchmark-results.json` 可复现"尚无评测结果，请先运行 benchmark"提示，不白屏、不报错。
+- 未改动 `src/main/java` 下任何文件；`git diff` 只涉及 `src/test/`、`benchmark/`、`src/main/resources/static/` 与四个 `.md`、`.gitignore`。
+
+状态：
+- v1.8.0 离线评测能力和 Page 5 已上线；离线 harness 已明确暴露了现有规则库英文中心的问题；下一版计划实施中文版 Filler Removal 作为双语能力第一步。
+
+---
+
 ## 后续升级候选池
 
 - Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
@@ -574,6 +613,8 @@
 | 2026/5/1 | 文档版本号体系统一至标准三段式 major.minor.patch | major 留给架构级新维度（Level 3 = v2.0.0，Level 4/5 = v3.0.0）；minor 留给独立新功能模块（Generator / UI 重构 / Quality Check / AI Generate / BPE Tokenizer）；patch 留给单条规则上线。git tag 历史（v1.0.4 / v3.0）保留，文档归文档、tag 归 tag。 |
 | 2026/5/3 | Protected Text Safety Layer 采用共享工具类而不是普通 pipeline rule | 共享 `ProtectedTextProcessor` 可以让高风险规则在本地跳过 fenced code blocks 和 inline code。后续保护范围优先评估 quoted text、JSON-like blocks 和 Markdown tables。 |
 | 2026/5/8 | RuleEngine 增加 rule-level fault isolation | 单条规则失败不应中断完整优化链路；记录 `status="error"` StepResult 并保持 currentText 不变，可以保留可审计性并让后续规则继续工作。 |
+| 2026/7/1 | 先建离线评测 harness 再动规则库 | 在改任何规则之前先量出地基问题：4 条英文样本压缩率 22.1% 而 16 条中文样本压缩率 0.0%，直接暴露"规则库英文中心"这个根因。评测结果同时也是双语改造的施工蓝图——中文压缩率从 0 到多少可以作为每一步改动的可量化验证。若先动规则再补评测，就没有基线可比，也没法证明每一步是否真的把中文压缩率顶起来了。 |
+| 2026/7/1 | 中文支持用独立规则类而非改造现有英文规则类 | 保持每条规则的单一职责："英文 filler" 和 "中文 filler" 在词表、句子切分、分词方式上完全不同，塞进同一个类只会让规则变成大杂烩，测试与维护成本非线性上升。独立类还保留了"加规则只改 `RuleRegistryConfig`"的架构约束：新增中文规则不动任何现有 Java 文件、不动任何前端逻辑，风险最低。 |
 ---
 
 ## 风险与阻塞
@@ -626,7 +667,9 @@
 
 ## 下一步行动
 
-1. 继续评估 Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
+1. 实施中文版 Filler Removal 规则类（`ChineseFillerRemovalRule`），用离线 benchmark 验证中文样本压缩率从 0% 顶起来。
+2. 扩大 benchmark 中文样本集，确保规则改动能被可量化度量。
+3. 继续评估 Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
 
 ---
 
