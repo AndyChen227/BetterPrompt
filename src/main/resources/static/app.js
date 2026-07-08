@@ -12,6 +12,7 @@ const state = {
   prompt: '',
   rules: {
     fillerRemoval:          { enabled: true,  params: { aggressiveness: 50 } },
+    chineseFillerRemoval:   { enabled: true,  params: { aggressiveness: 50 } },
     caseNormalizer:         { enabled: true,  params: { uppercaseRatioThreshold: 0.9, minLetters: 8 } },
     taskAnalyzer:           { enabled: true,  params: {} },
     semanticCompressor:     { enabled: true,  params: { compressionLevel: 50 } },
@@ -35,6 +36,7 @@ const state = {
 // Execution order — must match RuleRegistryConfig.java
 const RULE_ORDER = [
   'fillerRemoval',
+  'chineseFillerRemoval',
   'caseNormalizer',
   'taskAnalyzer',
   'semanticCompressor',
@@ -52,7 +54,7 @@ const RULE_ORDER = [
 ];
 
 const RULE_LEVEL = {
-  fillerRemoval: 'l1', caseNormalizer: 'l1', taskAnalyzer: 'l1',
+  fillerRemoval: 'l1', chineseFillerRemoval: 'l1', caseNormalizer: 'l1', taskAnalyzer: 'l1',
   semanticCompressor: 'l1', structureMinimizer: 'l1',
   duplicateSentenceRemover: 'l1', duplicatePhraseReducer: 'l1',
   punctuationNormalizer: 'l1', numberNormalizer: 'l1',
@@ -84,6 +86,27 @@ const RULE_INFO = {
       'Multilingual support: Chinese (你好/麻烦你), French (Bonjour/Pourriez-vous)',
       'Context-aware mode: preserve filler in customer-service or formal-writing prompts',
       'Semantic similarity to catch paraphrases of closing remarks not in the fixed list',
+    ],
+  },
+  chineseFillerRemoval: {
+    name: 'Chinese Filler Removal',
+    level: 'Level 1',
+    levelClass: 'badge-blue',
+    what: '删除中文 prompt 中的社交客套:自谦开场、独立开场、结尾谢意、句首礼貌词、以及"你可以…吗"这类礼貌包裹壳。规则开头做语言门控,不含中文的输入原样返回,不影响任何纯英文 prompt。使用与英文 Filler Removal 相同的保护层,fenced code / inline code / quoted 段完全不受影响。',
+    hasParams: true,
+    params: [
+      { tier: 'LOW',  cls: 'badge-green',  text: '零风险独立客套:自谦(我是一个愚蠢的学生/我比较笨)、独立开场(我有一个问题/我想问一下/请问一下)、结尾谢意(谢谢/多谢/辛苦了/拜托了/麻烦你了)' },
+      { tier: 'MID',  cls: 'badge-blue',   text: 'LOW + 句首礼貌前缀(请/麻烦/劳驾/帮我),只在句首或分句开头裁,避免误伤句中出现的这些字' },
+      { tier: 'HIGH', cls: 'badge-orange', text: 'MID + 礼貌包裹壳(你可以X吗/可以X吗/你知道X吗/能不能X/你能X),拆掉外壳保留中间真实请求 X' },
+    ],
+    exBefore: '我是一个愚蠢的学生,我想问一下,请解释一下递归是什么。谢谢!',
+    exAfter:  '解释一下递归是什么。',
+    future: [
+      '基于分句/依存分析判定"独立客套",取代当前的标点边界启发式',
+      '用小型分类模型覆盖更多"礼貌壳"变体,不再依赖静态短语表',
+      '结合 TaskAnalyzer 结果动态调整档位(CODING 类默认 HIGH)',
+      '与英文 Filler Removal 合并为统一的多语社交客套清理入口',
+      '支持繁体中文与常见拼写变体的归一化',
     ],
   },
   caseNormalizer: {
@@ -693,6 +716,10 @@ function buildParamSummaryText(ruleId) {
     const v = state.rules.fillerRemoval.params.aggressiveness;
     return `Aggressiveness: ${v <= 30 ? 'LOW' : v <= 70 ? 'MID' : 'HIGH'}`;
   }
+  if (ruleId === 'chineseFillerRemoval') {
+    const v = state.rules.chineseFillerRemoval.params.aggressiveness;
+    return `Aggressiveness: ${v <= 30 ? 'LOW' : v <= 70 ? 'MID' : 'HIGH'}`;
+  }
   if (ruleId === 'semanticCompressor') {
     const v = state.rules.semanticCompressor.params.compressionLevel;
     return `Compression Level: ${v <= 30 ? 'LOW' : v <= 70 ? 'MID' : 'HIGH'}`;
@@ -712,6 +739,12 @@ function buildParamDescription(ruleId) {
     if (v <= 30) return 'LOW — explicit greetings (hello, hi, hey) + 3 most common closings (I hope this helps, thanks in advance, thank you for your time)';
     if (v <= 70) return 'MID — LOW + polite openers (please, could you) + 5 more closings (please let me know, feel free to ask, etc.)';
     return 'HIGH — MID + soft openers (I was wondering if…) + mid-text fillers (basically, essentially) + 4 more closings (looking forward to, best regards, etc.)';
+  }
+  if (ruleId === 'chineseFillerRemoval') {
+    const v = state.rules.chineseFillerRemoval.params.aggressiveness;
+    if (v <= 30) return 'LOW — 独立客套:自谦(我是一个愚蠢的学生/我比较笨)+ 独立开场(我有一个问题/我想问一下)+ 结尾谢意(谢谢/多谢/辛苦了)';
+    if (v <= 70) return 'MID — LOW + 句首礼貌前缀(请/麻烦/劳驾/帮我),只在句首或分句开头裁';
+    return 'HIGH — MID + 礼貌包裹壳(你可以X吗/可以X吗/能不能X 等),拆外壳保留中间真实请求 X';
   }
   if (ruleId === 'semanticCompressor') {
     const v = state.rules.semanticCompressor.params.compressionLevel;

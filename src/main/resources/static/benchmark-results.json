@@ -1,18 +1,23 @@
 {
-  "generatedAt" : "2026-07-01T22:41:19.837485500-07:00",
+  "generatedAt" : "2026-07-07T23:06:30.978937100-07:00",
   "sampleCount" : 16,
   "overall" : {
     "sampleCount" : 16,
     "totalOriginalTokens" : 342,
-    "totalFinalTokens" : 342,
-    "totalTokensSaved" : 0,
-    "avgCompressionRate" : 0.0,
+    "totalFinalTokens" : 327,
+    "totalTokensSaved" : 15,
+    "avgCompressionRate" : 3.6,
     "medianCompressionRate" : 0.0,
     "minCompressionRate" : 0.0,
-    "maxCompressionRate" : 0.0,
-    "avgTokensSavedPerPrompt" : 0.0
+    "maxCompressionRate" : 32.1,
+    "avgTokensSavedPerPrompt" : 0.94
   },
   "byRule" : [ {
+    "ruleName" : "Chinese Filler Removal",
+    "totalTokensSaved" : 15,
+    "triggeredCount" : 3,
+    "avgTokensSavedWhenTriggered" : 5.0
+  }, {
     "ruleName" : "Filler Removal",
     "totalTokensSaved" : 0,
     "triggeredCount" : 0,
@@ -97,6 +102,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -121,6 +127,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -145,6 +152,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -169,6 +177,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -193,6 +202,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -217,6 +227,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -236,11 +247,12 @@
     "id" : "real-zh-007",
     "source" : "real-zh",
     "originalTokens" : 22,
-    "finalTokens" : 22,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
+    "finalTokens" : 17,
+    "tokensSaved" : 5,
+    "compressionRate" : 22.7,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 5,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -265,6 +277,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -289,6 +302,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -308,11 +322,12 @@
     "id" : "real-zh-010",
     "source" : "real-zh",
     "originalTokens" : 31,
-    "finalTokens" : 31,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
+    "finalTokens" : 30,
+    "tokensSaved" : 1,
+    "compressionRate" : 3.2,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 1,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -337,6 +352,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -356,11 +372,12 @@
     "id" : "real-zh-012",
     "source" : "real-zh",
     "originalTokens" : 28,
-    "finalTokens" : 28,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
+    "finalTokens" : 19,
+    "tokensSaved" : 9,
+    "compressionRate" : 32.1,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 9,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -385,6 +402,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -409,6 +427,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -433,6 +452,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,
@@ -457,6 +477,7 @@
     "compressionRate" : 0.0,
     "byRule" : {
       "Filler Removal" : 0,
+      "Chinese Filler Removal" : 0,
       "Case Normalizer" : 0,
       "Task Analyzer" : 0,
       "Semantic Compressor" : 0,

@@ -9,9 +9,10 @@ import java.util.Map;
  * 前端默认规则配置的服务端镜像。
  *
  * 严格对应 src/main/resources/static/app.js 中的 state.rules:
- *  - 15 条规则:9 条 Level 1 + 6 条 Level 2
- *  - 13 条默认启用,2 条默认禁用(sentenceBudget、lengthControl)
- *  - 参数值与前端 state.rules 一致(如 fillerRemoval.aggressiveness = 50)
+ *  - 16 条规则:10 条 Level 1 + 6 条 Level 2
+ *  - 14 条默认启用,2 条默认禁用(sentenceBudget、lengthControl)
+ *  - 参数值与前端 state.rules 一致(如 fillerRemoval.aggressiveness = 50、
+ *    chineseFillerRemoval.aggressiveness = 50)
  *
  * Harness 用它构造和前端「一键 optimize」等价的请求,保证评测口径与生产一致。
  * 若前端默认值调整,这里也要同步。
@@ -32,6 +33,7 @@ final class DefaultRuleConfigs {
 
         // ── Level 1 ────────────────────────────────────────────────
         map.put("fillerRemoval",              build(true,  Map.of("aggressiveness", 50)));
+        map.put("chineseFillerRemoval",       build(true,  Map.of("aggressiveness", 50)));
         map.put("caseNormalizer",             build(true,  Map.of("uppercaseRatioThreshold", 0.9, "minLetters", 8)));
         map.put("taskAnalyzer",               build(true,  Map.of()));
         map.put("semanticCompressor",         build(true,  Map.of("compressionLevel", 50)));

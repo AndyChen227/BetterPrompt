@@ -2,6 +2,7 @@ package com.betterprompt.betterpromptbyandyy2.config;
 
 import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.level1.CaseNormalizerRule;
+import com.betterprompt.betterpromptbyandyy2.optimizer.level1.ChineseFillerRemovalRule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.level1.DuplicatePhraseReducerRule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.level1.DuplicateSentenceRemoverRule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.level1.FillerRemovalRule;
@@ -51,6 +52,7 @@ public class RuleRegistryConfig {
         return List.of(
             // ── Level 1: Input Processing ──────────────────────────────
             new FillerRemovalRule(),      // Strip greetings, polite openers, mid-text fillers, and closing remarks
+            new ChineseFillerRemovalRule(), // 中文社交客套清理:自谦/独立开场/结尾谢意/礼貌前缀/礼貌壳
             new CaseNormalizerRule(),     // Normalize clearly all-uppercase prompts into sentence case
             new TaskAnalyzerRule(),       // Classify task type & complexity
             new SemanticCompressorRule(), // Replace verbose phrases

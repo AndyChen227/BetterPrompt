@@ -157,7 +157,7 @@
       <div class="level-block" style="margin-top:20px;">
         <div class="level-block-header">
           <span class="badge badge-blue-lg">Level 1 · Input Processing</span>
-          <span class="level-count">9 rules</span>
+          <span class="level-count">10 rules</span>
         </div>
 
         <!-- FillerRemoval -->
@@ -188,6 +188,40 @@
                 <div class="tier-option">
                   <button class="tier-btn" data-value="85">HIGH</button>
                   <div class="tier-hint">+ all openers + fillers + 4 closings</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ChineseFillerRemoval -->
+        <div class="rule-card level1" id="rcard-chineseFillerRemoval">
+          <div class="rule-left-bar bar-blue"></div>
+          <div class="rule-body">
+            <div class="rule-row1">
+              <div class="rule-row1-left">
+                <label class="toggle">
+                  <input type="checkbox" class="rule-toggle" data-rule="chineseFillerRemoval" checked />
+                  <span class="toggle-track"></span>
+                </label>
+                <span class="rule-name">Chinese Filler Removal</span>
+              </div>
+              <button class="info-btn" onclick="showModal('chineseFillerRemoval')" title="Learn more">ℹ</button>
+            </div>
+            <div class="rule-desc">删除中文社交客套(自谦/独立开场/结尾谢意/礼貌前缀/礼貌壳);无中文输入自动跳过</div>
+            <div class="rule-params" id="params-chineseFillerRemoval">
+              <div class="tier-group" data-rule="chineseFillerRemoval" data-param="aggressiveness">
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="20">LOW</button>
+                  <div class="tier-hint">独立客套(自谦/开场/谢意)</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn active" data-value="50">MID</button>
+                  <div class="tier-hint">+ 句首礼貌前缀</div>
+                </div>
+                <div class="tier-option">
+                  <button class="tier-btn" data-value="85">HIGH</button>
+                  <div class="tier-hint">+ 礼貌包裹壳(拆壳留 X)</div>
                 </div>
               </div>
             </div>
