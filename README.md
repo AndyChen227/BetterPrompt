@@ -46,7 +46,7 @@ This project models the optimization process as a **configurable pipeline of dis
 **Page 1 — Input & Configuration**
 - Paste or generate a prompt in the left column
 - Configure which rules to run and at what aggressiveness level in the right column
-- Shows all 15 rules; 13 start active, while Sentence Budget and Length Control require manual enabling
+- Shows all 16 rules; 14 start active, while Sentence Budget and Length Control require manual enabling
 - Level 1 rules (input processing) are visually distinguished from Level 2 rules (output control)
 - Real-time word count feedback on the prompt textarea
 
@@ -96,22 +96,23 @@ The built-in generator produces "dirty" prompts — intentionally verbose, polit
 | # | Rule | Level | Configurable Parameter |
 |---|------|-------|----------------------|
 | 1 | Filler Removal | Level 1 | `aggressiveness` (LOW / MID / HIGH) |
-| 2 | Case Normalizer | Level 1 | `uppercaseRatioThreshold`, `minLetters` |
-| 3 | Task Analyzer | Level 1 | — |
-| 4 | Semantic Compressor | Level 1 | `compressionLevel` (LOW / MID / HIGH) |
-| 5 | Structure Minimizer | Level 1 | — |
-| 6 | Duplicate Sentence Remover | Level 1 | — |
-| 7 | Duplicate Phrase Reducer | Level 1 | `maxPhraseLength`, `caseInsensitive` |
-| 8 | Punctuation Normalizer | Level 1 | — |
-| 9 | Number Normalizer | Level 1 | — |
-| 10 | Output Format Deduplicator | Level 2 | — |
-| 11 | Constraint Deduplicator | Level 2 | — |
-| 12 | Instruction Conflict Detector | Level 2 | — |
-| 13 | Sentence Budget | Level 2 | `maxSentences` (integer) |
-| 14 | Length Control | Level 2 | `maxWords` (integer) |
-| 15 | Format Control | Level 2 | — |
+| 2 | Chinese Filler Removal | Level 1 | `aggressiveness` (LOW / MID / HIGH) |
+| 3 | Case Normalizer | Level 1 | `uppercaseRatioThreshold`, `minLetters` |
+| 4 | Task Analyzer | Level 1 | — |
+| 5 | Semantic Compressor | Level 1 | `compressionLevel` (LOW / MID / HIGH) |
+| 6 | Structure Minimizer | Level 1 | — |
+| 7 | Duplicate Sentence Remover | Level 1 | — |
+| 8 | Duplicate Phrase Reducer | Level 1 | `maxPhraseLength`, `caseInsensitive` |
+| 9 | Punctuation Normalizer | Level 1 | — |
+| 10 | Number Normalizer | Level 1 | — |
+| 11 | Output Format Deduplicator | Level 2 | — |
+| 12 | Constraint Deduplicator | Level 2 | — |
+| 13 | Instruction Conflict Detector | Level 2 | — |
+| 14 | Sentence Budget | Level 2 | `maxSentences` (integer) |
+| 15 | Length Control | Level 2 | `maxWords` (integer) |
+| 16 | Format Control | Level 2 | — |
 
-Current rule count: 15. Default active rules in the frontend: 13 of 15.
+Current rule count: 16. Default active rules in the frontend: 14 of 16.
 
 Sentence Budget and Length Control remain implemented and registered, but the frontend disables them by default because they are hard truncation rules. They still appear in the UI, are sent as `enabled=false` unless changed, and can be manually enabled when a user intentionally wants sentence-count or word-budget truncation.
 
@@ -195,7 +196,7 @@ Page 2 is the detailed audit trail: rule-level before/after cards, change logs, 
 │     └───────┬──────────────────────────────────┘                  │
 │             │                                                      │
 │   ┌─────────┴──────────────────────────────────────────────────┐  │
-│   │  Level 1: 9 input-processing rules                         │  │
+│   │  Level 1: 10 input-processing rules                        │  │
 │   │  Level 2: 6 output-control / diagnostic rules              │  │
 │   │  Full rule list and order are documented below.             │  │
 │   └────────────────────────────────────────────────────────────┘  │
@@ -277,6 +278,7 @@ BetterPromptByAndyy2.0/
     │   │       │
     │   │       ├── level1/                         # Input Processing Rules
     │   │       │   ├── FillerRemovalRule.java      # Remove greetings, openers, mid-text fillers, and closing remarks
+    │   │       │   ├── ChineseFillerRemovalRule.java # Remove Chinese social filler (self-deprecation, openers, thanks, polite prefixes, polite shells); no-op on non-Chinese input
     │   │       │   ├── CaseNormalizerRule.java     # Conservative all-uppercase prompt normalization
     │   │       │   ├── TaskAnalyzerRule.java       # Classify task type and complexity
     │   │       │   ├── SemanticCompressorRule.java # Verbose-phrase → concise substitutions
@@ -338,17 +340,48 @@ The change log records every specific removal, e.g.:
 
 ---
 
-#### 2. Case Normalizer
+#### 2. Chinese Filler Removal
+
+The first Chinese rule in the pipeline. A dedicated Level 1 rule, deliberately separate from the English `FillerRemovalRule` — vocabularies, sentence-splitting characters, and tokenization all differ between the two languages, so mixing them into one class would just build a bilingual grab-bag.
+
+The rule begins with a language gate: it scans for CJK characters in the `一-鿿` range and returns the input unchanged when no Chinese is present, so pure-English prompts pass through untouched (the change log records `未检测到中文,跳过`). When Chinese is present, the `aggressiveness` parameter maps to LOW / MID / HIGH tiers that cumulatively remove Chinese social filler.
+
+Skips Markdown fenced code blocks, inline code, and quoted text through the shared `ProtectedTextProcessor`, so quoted Chinese examples such as `"你可以解释吗"` are preserved while filler outside protected regions can still be removed.
+
+| Tier | Range | What is removed |
+|------|-------|-----------------|
+| LOW  | 0–30  | Standalone self-deprecation (`我是一个愚蠢的学生`, `我比较笨`), independent openers (`我有一个问题`, `我想问一下`, `我想请教一下`, `请问一下`), closing thanks (`谢谢`, `谢谢啦`, `多谢`, `辛苦了`, `拜托了`, `麻烦你了`, `麻烦了`) |
+| MID  | 31–70 | LOW + sentence-initial polite prefixes (`请`, `麻烦`, `劳驾`, `帮我`) — only stripped at clause boundaries; `麻烦(?!你?了)` uses negative lookahead to avoid eating the `麻烦你了` / `麻烦了` closings, which the LOW tier removes as whole phrases |
+| HIGH | 71–100 | MID + polite-shell unwrapping (`你可以X吗`, `可以X吗`, `你知道X吗`, `能不能X`, `你能X`) — drops the outer shell and keeps the real request `X` |
+
+**Absolute do-not-delete list.** Even when a matched phrase looks like filler, the rule refuses to remove it when it overlaps with any of the following semantic or instructional phrases — a "prefer to under-delete over to mis-delete" policy: `我不会`, `我不太懂`, `我对这个知识点完全不熟悉`, `我学的是...`, `不要给我答案`, `先不要给我思路和代码`, `提示我一下`, `先自己想一想`, `配合图片`, `一步一步`, `给我思路和公式`. All current deletion patterns are literal phrases with no overlap, so the check is currently a no-op — kept as a safety net for future pattern additions.
+
+Change-log format follows the existing FillerRemoval style, e.g.:
+```
+[aggressiveness=MID] 删除自谦: '我是一个愚蠢的学生'
+[aggressiveness=MID] 删除独立开场: '我想问一下'
+[aggressiveness=MID] 删除礼貌前缀: '请'
+[aggressiveness=MID] 删除结尾客套: '谢谢'
+[aggressiveness=HIGH] 拆除礼貌壳: '你可以解释递归吗' → '解释递归'
+```
+
+Benchmark result (v1.8.1): on 16 real-world Chinese prompts, average compression rate rose from the v1.8.0 baseline of 0.0% to **3.6%**. Chinese Filler Removal triggered on 3/16 prompts, saved ~5 tokens per trigger, and reached 32.1% on the single best prompt. These are honest numbers on real Chinese input — real Chinese prompts are inherently more concise than the English stress samples that hit 22.1%, so the ceiling for Chinese optimization is naturally lower.
+
+Current execution order: `FillerRemovalRule → ChineseFillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`. The two filler rules are separated by their language gates and never fight for the same input.
+
+---
+
+#### 3. Case Normalizer
 
 Conservatively normalizes clearly all-uppercase prompts into sentence case before task analysis. It only triggers when the uppercase-letter ratio is high enough, with a default threshold of `0.9`, to avoid rewriting normal mixed-case prompts.
 
 Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`.
 
-Current execution order: `FillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`.
+Current execution order: `FillerRemovalRule → ChineseFillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`.
 
 ---
 
-#### 3. Task Analyzer
+#### 4. Task Analyzer
 
 Classifies the prompt by task type and complexity. The analysis is recorded in the step changes for visibility/debugging; the rule does not modify the prompt text and does not append metadata tags.
 
@@ -374,7 +407,7 @@ Output text remains unchanged by this rule.
 
 ---
 
-#### 4. Semantic Compressor
+#### 5. Semantic Compressor
 
 Replaces verbose multi-word phrases with shorter semantic equivalents. Uses a tiered substitution table controlled by the `compressionLevel` parameter.
 
@@ -403,7 +436,7 @@ Skips Markdown fenced code blocks, inline code, and quoted text through `Protect
 
 ---
 
-#### 5. Structure Minimizer
+#### 6. Structure Minimizer
 
 Normalizes whitespace and blank lines — purely structural, no semantic content is changed.
 
@@ -418,7 +451,7 @@ Four operations applied in sequence:
 
 ---
 
-#### 6. Duplicate Sentence Remover
+#### 7. Duplicate Sentence Remover
 
 Removes fully duplicated sentences while keeping the first occurrence. This reduces repeated token usage without changing the user's intended meaning. The first implementation handles exact duplicates after simple normalization.
 
@@ -428,7 +461,7 @@ Current execution order: `StructureMinimizerRule → DuplicateSentenceRemoverRul
 
 ---
 
-#### 7. Duplicate Phrase Reducer
+#### 8. Duplicate Phrase Reducer
 
 Removes consecutive duplicated words or short phrases inside a sentence. The first implementation handles exact adjacent duplicates up to trigrams, such as `simple simple` or `step by step step by step`, without attempting semantic similarity.
 
@@ -438,7 +471,7 @@ Current execution order: `DuplicateSentenceRemoverRule → DuplicatePhraseReduce
 
 ---
 
-#### 8. Punctuation Normalizer
+#### 9. Punctuation Normalizer
 
 Compresses repeated punctuation and normalises ellipses. Three operations applied in sequence:
 
@@ -452,7 +485,7 @@ Skips Markdown fenced code blocks, inline code, and quoted text through `Protect
 
 ---
 
-#### 9. Number Normalizer
+#### 10. Number Normalizer
 
 Converts written English numbers and percentages to their Arabic numeral equivalents using a full place-value parser.
 
@@ -489,7 +522,7 @@ These rules apply after the input has been cleaned and compressed. They enforce 
 
 ---
 
-#### 10. Output Format Deduplicator
+#### 11. Output Format Deduplicator
 
 Removes repeated output-format instructions while keeping the first instruction for each format type. Supported first-version format types are bullet list, numbered list, table, JSON, Markdown, and code block.
 
@@ -501,7 +534,7 @@ Current execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicato
 
 ---
 
-#### 11. Constraint Deduplicator
+#### 12. Constraint Deduplicator
 
 Removes repeated output-constraint instructions while keeping the first sentence for each constraint type. Supported first-version constraint types are concise, detailed, step-by-step, simple, and examples.
 
@@ -513,7 +546,7 @@ This rule does not resolve conflicts such as concise vs detailed; conflict handl
 
 ---
 
-#### 12. Instruction Conflict Detector
+#### 13. Instruction Conflict Detector
 
 Detects potentially conflicting output instructions without rewriting or deleting anything in the first version. It reports conflicts in the pipeline step changes while keeping `outputText` exactly equal to `inputText` and `tokensSaved = 0`.
 
@@ -529,7 +562,7 @@ Skips Markdown fenced code blocks, inline code, and quoted text through `Protect
 
 ---
 
-#### 13. Sentence Budget
+#### 14. Sentence Budget
 
 Limits the prompt by maximum sentence count before word-budget truncation. If the prompt exceeds `maxSentences` (default: 3), it keeps the first N complete sentences and appends an ellipsis. This rule runs before Length Control.
 
@@ -537,7 +570,7 @@ Frontend default: disabled. Enable it manually when intentional sentence-count t
 
 ---
 
-#### 14. Length Control
+#### 15. Length Control
 
 Acts as the final hard word-budget guard. If the prompt still exceeds `maxWords` (default: 50) after earlier optimization rules, it truncates the text at a word boundary and appends `...`.
 
@@ -545,7 +578,7 @@ Frontend default: disabled. Enable it manually when intentional word-budget trun
 
 ---
 
-#### 15. Format Control
+#### 16. Format Control
 
 Replaces verbose, human-readable formatting instructions with their compact symbol equivalents. Markdown fenced code blocks, inline code, and quoted text are skipped through `ProtectedTextProcessor`, so format strings inside protected regions remain unchanged.
 
@@ -733,6 +766,12 @@ Returns metadata for all registered rules in pipeline order.
     "name": "Filler Removal",
     "level": "Level 1",
     "description": "Removes greetings, polite openers, mid-text fillers, and closing remarks"
+  },
+  {
+    "id": "chineseFillerRemoval",
+    "name": "Chinese Filler Removal",
+    "level": "Level 1",
+    "description": "Removes Chinese social filler (self-deprecation, openers, thanks, polite prefixes, polite shells); no-op on non-Chinese input"
   },
   {
     "id": "caseNormalizer",
@@ -945,6 +984,20 @@ The Chinese dataset produced a `triggeredCount = 0` for every one of the 15 rule
 - The implementation strategy is to add dedicated Chinese rule classes (for example `ChineseFillerRemovalRule`) alongside the existing English ones rather than modifying the current English rules — preserving each rule's single responsibility and the existing "add a rule by touching only `RuleRegistryConfig`" architectural constraint
 - The first step is a Chinese-language Filler Removal rule (a "swap the word list" change with the lowest risk profile), using the benchmark to verify that it lifts the Chinese compression rate above 0%
 
+### Update (v1.8.1)
+
+The first bilingual step landed. `ChineseFillerRemovalRule` is now registered right after `FillerRemovalRule`; a language gate ensures pure-English input passes through untouched.
+
+| Dataset | Samples | Avg compression rate | Notes |
+|---------|---------|----------------------|-------|
+| Real-world Chinese prompts (v1.8.0 baseline) | 16 | 0.0% | Every one of the 15 rules had `triggeredCount = 0` |
+| Real-world Chinese prompts (v1.8.1 with `ChineseFillerRemovalRule`) | 16 | **3.6%** | Chinese Filler Removal triggered on 3/16, saved ~5 tokens per trigger, max single-prompt compression 32.1% |
+| Synthetic English stress prompts (unchanged) | 4 | 22.1% | Retained as an English-side reference |
+
+The gap between 3.6% (real Chinese) and 22.1% (English stress) is not a bug: real-world Chinese prompts are inherently more concise and use less social filler than the deliberately-verbose English stress samples, so the ceiling for Chinese optimization is naturally lower. Chinese rules should be evaluated on coverage (how many prompts they trigger on) and tokens-saved-when-triggered, not by chasing the English number.
+
+Engineering lesson recorded in `DEVLOG.md` (decision log, 2026/7/8): adding a new rule requires a **three-point sync** — `RuleRegistryConfig` + the frontend `state.rules` + the benchmark `DefaultRuleConfigs`. The first benchmark run showed `triggeredCount = 0` for the new Chinese rule because only the first two had been updated; `RuleEngine` treats a rule missing from `DefaultRuleConfigs` as disabled and marks it `skipped`, so the benchmark numbers were misleading until all three were aligned.
+
 ---
 
 ## Roadmap
@@ -969,6 +1022,7 @@ The Chinese dataset produced a `triggeredCount = 0` for every one of the 15 rule
 - [x] v1.6.2 — Core Stability Cleanup: TaskAnalyzer WRITING classification fix, `RuleConfig.getDoubleParam(...)`, RuleEngine status preservation, protected text API naming cleanup, and focused regression tests
 - [x] v1.7.0 — OpenAI Client Refactor + Quality Check Stability: shared `OpenAiChatClient`, Jackson-based OpenAI request/response handling, and `temperature = 0.0` scoring
 - [x] v1.8.0 — Offline benchmark harness (`@SpringBootTest` + `@Tag("benchmark")`) and read-only Page 5 "Benchmark"; zero-invasion (no rule/engine/optimizer/model change); benchmark also surfaced that the current rule library is English-centric (0.0% avg compression on real Chinese prompts) and promoted bilingual support to the top-priority direction
+- [x] v1.8.1 — `ChineseFillerRemovalRule` (Level 1, first bilingual step): removes Chinese social filler in three cumulative tiers (LOW = independent self-deprecation / openers / closings, MID = sentence-initial polite prefixes, HIGH = polite-shell unwrapping); language-gated so pure-English input passes through untouched; shares `ProtectedTextProcessor`; benchmark on 16 real-world Chinese prompts lifted the Chinese-side average compression from 0.0% to 3.6%
 
 Future upgrade candidates:
 
@@ -985,7 +1039,7 @@ Future upgrade candidates:
 | Quality Check refinement | Improve evaluation granularity while keeping the response shape stable |
 | Visual diff redesign | Optional future quote-aware visual diff for final result comparison |
 | Semantic coverage | Explore semantic-similarity based compression and deduplication |
-| Multilingual support (now top priority, promoted in v1.8.0) | Add dedicated Chinese rule classes alongside the existing English ones, starting with a Chinese Filler Removal rule; verify each step against the offline benchmark |
+| Multilingual support (top priority; first step landed in v1.8.1) | `ChineseFillerRemovalRule` is live — Chinese benchmark rose from 0.0% to 3.6%. Next up: a Chinese-side Semantic Compressor, a Chinese sentence splitter that extends `.?!` to `。？！` so `DuplicateSentenceRemoverRule` / `SentenceBudgetRule` also work on Chinese, and a larger Chinese benchmark sample set |
 
 ---
 

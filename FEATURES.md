@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.8.0
+# BetterPrompt 功能清单 v1.8.1
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -10,20 +10,22 @@
 | 模块 | 功能数 | ✅ 已完成 | 🔧 有已知局限 | ❌ 未实现 |
 |------|--------|-----------|--------------|----------|
 | 后端核心框架 | 4 | 3 | 1 | 0 |
-| Level 1 优化规则 | 9 | 7 | 2 | 0 |
+| Level 1 优化规则 | 10 | 8 | 2 | 0 |
 | Level 2 优化规则 | 6 | 3 | 3 | 0 |
 | Prompt Generator | 2 | 2 | 0 | 0 |
 | REST API | 4 | 4 | 0 | 0 |
 | 前端 UI | 5 | 5 | 0 | 0 |
 | 质量对比（Quality Check） | 6 | 6 | 0 | 0 |
 | 评测能力（Benchmark） | 2 | 2 | 0 | 0 |
-| **合计** | **38** | **31** | **7** | **0** |
+| **合计** | **39** | **32** | **7** | **0** |
 
-当前规则架构保持 15 rules。前端默认启用 13/15 rules；`SentenceBudgetRule` 和 `LengthControlRule` 已实现但默认关闭，避免普通优化流程意外 hard truncation，用户可手动启用。
+当前规则架构 16 rules（v1.8.1 新增 Chinese Filler Removal）。前端默认启用 14/16 rules；`SentenceBudgetRule` 和 `LengthControlRule` 已实现但默认关闭，避免普通优化流程意外 hard truncation，用户可手动启用。
 
 v1.7.0 是 backend architecture / stability 更新，不新增用户侧页面或规则。OpenAI Chat Completions 调用已统一到 `OpenAiChatClient`，`AiPromptGenerator` 和 `QualityComparisonController` 共享该 service；request JSON 使用 Jackson `ObjectMapper` 构造，response JSON 使用 Jackson `JsonNode` 解析。
 
 v1.8.0 新增离线评测能力和只读 Page 5 Benchmark。评测 harness 通过 `@SpringBootTest + @Tag("benchmark")` autowire 真实 `RuleEngine`，把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 `benchmark-results.json` 与 `benchmark-report.md`。Page 5 只读展示 overall / byRule / perPrompt 三层结果，负压缩率标红。本版本零侵入：未改动任何 rule / engine / optimizer / model 代码，只新增 test 代码与前端 static 文件。评测同时暴露了现有规则库对真实中文 prompt 无效的问题（详见"十一、Benchmark 评测能力与关键发现"）。
+
+v1.8.1 新增第一条中文规则 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有英文规则类。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op，不干扰英文链路；含中文时按 aggressiveness 三档累积清理独立客套 / 句首礼貌前缀 / 礼貌包裹壳，并设"绝对不删清单"避开含语义/指令意图的表达。共享 `ProtectedTextProcessor` 保护 code / inline code / quoted text。benchmark 16 条真实中文 prompt 平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**（3/16 触发，触发时平均省 5 token，单条最高 32.1%）。详见"2.2 ChineseFillerRemovalRule"与"十一、Benchmark 评测能力与关键发现"。
 
 ---
 
@@ -92,20 +94,21 @@ v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读
 | 执行顺序 | 类名 | ruleId | 所属 Level |
 |---------|------|--------|-----------|
 | 1 | `FillerRemovalRule` | `fillerRemoval` | Level 1 |
-| 2 | `CaseNormalizerRule` | `caseNormalizer` | Level 1 |
-| 3 | `TaskAnalyzerRule` | `taskAnalyzer` | Level 1 |
-| 4 | `SemanticCompressorRule` | `semanticCompressor` | Level 1 |
-| 5 | `StructureMinimizerRule` | `structureMinimizer` | Level 1 |
-| 6 | `DuplicateSentenceRemoverRule` | `duplicateSentenceRemover` | Level 1 |
-| 7 | `DuplicatePhraseReducerRule` | `duplicatePhraseReducer` | Level 1 |
-| 8 | `PunctuationNormalizerRule` | `punctuationNormalizer` | Level 1 |
-| 9 | `NumberNormalizerRule` | `numberNormalizer` | Level 1 |
-| 10 | `OutputFormatDeduplicatorRule` | `outputFormatDeduplicator` | Level 2 |
-| 11 | `ConstraintDeduplicatorRule` | `constraintDeduplicator` | Level 2 |
-| 12 | `InstructionConflictDetectorRule` | `instructionConflictDetector` | Level 2 |
-| 13 | `SentenceBudgetRule` | `sentenceBudget` | Level 2 |
-| 14 | `LengthControlRule` | `lengthControl` | Level 2 |
-| 15 | `FormatControlRule` | `formatControl` | Level 2 |
+| 2 | `ChineseFillerRemovalRule` | `chineseFillerRemoval` | Level 1 |
+| 3 | `CaseNormalizerRule` | `caseNormalizer` | Level 1 |
+| 4 | `TaskAnalyzerRule` | `taskAnalyzer` | Level 1 |
+| 5 | `SemanticCompressorRule` | `semanticCompressor` | Level 1 |
+| 6 | `StructureMinimizerRule` | `structureMinimizer` | Level 1 |
+| 7 | `DuplicateSentenceRemoverRule` | `duplicateSentenceRemover` | Level 1 |
+| 8 | `DuplicatePhraseReducerRule` | `duplicatePhraseReducer` | Level 1 |
+| 9 | `PunctuationNormalizerRule` | `punctuationNormalizer` | Level 1 |
+| 10 | `NumberNormalizerRule` | `numberNormalizer` | Level 1 |
+| 11 | `OutputFormatDeduplicatorRule` | `outputFormatDeduplicator` | Level 2 |
+| 12 | `ConstraintDeduplicatorRule` | `constraintDeduplicator` | Level 2 |
+| 13 | `InstructionConflictDetectorRule` | `instructionConflictDetector` | Level 2 |
+| 14 | `SentenceBudgetRule` | `sentenceBudget` | Level 2 |
+| 15 | `LengthControlRule` | `lengthControl` | Level 2 |
+| 16 | `FormatControlRule` | `formatControl` | Level 2 |
 
 **新增规则的步骤**：
 1. 创建 `YourNewRule.java`，实现 `Rule` 接口（放在 `optimizer/` 下任意子包）
@@ -215,6 +218,7 @@ v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读
 **当前接入规则：**
 - `CaseNormalizerRule`
 - `FillerRemovalRule`
+- `ChineseFillerRemovalRule`
 - `StructureMinimizerRule`
 - `DuplicateSentenceRemoverRule`
 - `DuplicatePhraseReducerRule`
@@ -380,7 +384,128 @@ actually
 
 ---
 
-### 2.2 CaseNormalizerRule
+### 2.2 ChineseFillerRemovalRule
+✅ 已完成并测试（v1.8.1）
+
+**功能说明：**
+BetterPrompt 的第一条中文规则，独立于英文 `FillerRemovalRule`，未改造任何现有英文规则类。规则入口先做语言门控：检测输入是否含 `一-鿿` 汉字，纯英文输入直接 no-op 返回，Changes 记录 `未检测到中文,跳过`，不干扰英文链路。含中文时按 `aggressiveness` 参数三档累积清理中文社交客套，并共享 `ProtectedTextProcessor` 保护 fenced code / inline code / quoted text。
+
+**参数：** `aggressiveness`（int，0-100，默认 50 = MID）
+
+**三档行为差异**（`ChineseFillerRemovalRule.java`，累积式）：
+
+**LOW（0-30）** — 独立客套：
+
+自谦（必须在句首或分句边界，后面同样以边界收尾才删）：
+```
+我是一个愚蠢的学生
+我是个笨学生
+我比较笨
+我可能问得比较蠢
+```
+
+独立开场（同样要求边界收尾，避免误吞"我有一个问题不会做"这类整句）：
+```
+我有一个问题
+我想问一下
+我想请教一下
+请问一下
+```
+
+结尾客套（分句边界前后夹住，长短语优先于短短语以防被吞成子串）：
+```
+谢谢啦 / 谢谢你 / 多谢 / 谢谢
+辛苦了 / 拜托了 / 麻烦你了 / 麻烦了
+```
+
+**MID（31-70）** — LOW + 句首礼貌前缀：
+
+前缀（只在句首或分句开头裁，后面必须紧跟实际内容）：
+```
+请 / 麻烦 / 劳驾 / 帮我
+```
+
+其中 `麻烦(?!你?了)` 用负向前视避免误吃 `麻烦你了`/`麻烦了` 这类结尾客套；后者应由 LOW 结尾客套整体删除，不能被 MID 拆成"你了"/"了"。
+
+**HIGH（71-100，默认不开）** — MID + 礼貌包裹壳：
+
+壳结构（拆掉外层壳，保留中间真实请求 X；中间 X 至少 2 个字符，且不能跨越分句边界；长壳排在短壳前避免"可以"抢先匹配掉"你可以"前缀）：
+```
+你可以X吗 / 你知道X吗 / 你能X吗 / 能不能X / 可以X吗
+```
+
+**绝对不删清单：**
+
+以下含语义/指令意图的表达即使表面像客套，命中也放弃删除，宁可漏删不误伤：
+
+- 技能/知识状态：`我不会` / `我不太懂` / `我对这个知识点完全不熟悉` / `我学的是`
+- 指令类：`不要给我答案` / `先不要给我思路和代码` / `提示我一下` / `先自己想一想` / `配合图片` / `一步一步` / `给我思路和公式`
+
+当前所有删除模式都是字面短语，与本清单无重叠；`overlapsProtected(...)` 校验作为未来新增删除模式时的兜底。
+
+**执行机制：**
+1. 语言门控：无中文直接 no-op；Changes 记录 `未检测到中文,跳过`
+2. 通过 `ProtectedTextProcessor.transformOutsideProtectedText(...)` 只处理未保护片段
+3. 与英文 `FillerRemovalRule` 一致的 progress loop：LOW / MID / HIGH 各档删除逐轮扫描，让删除产生的新边界能被下一轮继续消化（例如删掉句首自谦后，下一句开场就露到 `^`，可以继续删）
+4. 每处具体删除写入 Changes，格式沿用现有规则风格：`[aggressiveness=TIER] 删除自谦/独立开场/结尾客套/礼貌前缀: '...'` 或 `[aggressiveness=HIGH] 拆除礼貌壳: 'shellOpen X 吗' → 'X'`
+5. 末尾做最小化的残余标点清理（开头/结尾孤立空白与逗号、连续中英文逗号折叠为单个），不做通用标点规范化，避免误伤 `...` 等已有标点
+
+**Changes 消息示例：**
+- `[aggressiveness=MID] 删除自谦: '我是一个愚蠢的学生'`
+- `[aggressiveness=MID] 删除独立开场: '我想问一下'`
+- `[aggressiveness=MID] 删除礼貌前缀: '请'`
+- `[aggressiveness=MID] 删除结尾客套: '谢谢'`
+- `[aggressiveness=HIGH] 拆除礼貌壳: '你可以解释递归吗' → '解释递归'`
+- 无匹配时：`[aggressiveness=TIER] 未检测到可删除的中文客套`
+- 纯英文时：`未检测到中文,跳过`
+
+**Scope boundary：**
+- 只处理中文社交客套的直接删除（自谦 / 独立开场 / 结尾谢意 / 句首礼貌前缀 / 礼貌包裹壳）
+- 不处理英文 filler，归 `FillerRemovalRule`
+- 不做中文语义压缩（等价短语替换），未来归 `ChineseSemanticCompressorRule`（待评估）
+- 不做中文句子切分升级（`.?!` → `。？！`），未来独立评估
+- 判定原则：能直接删除而不损失语义的归本规则；含语义/指令意图的短语列入"绝对不删清单"
+
+**注册与前端：**
+- `RuleRegistryConfig` 中在 `FillerRemovalRule` 之后注册，执行顺序 2；前端 `state.rules` / `RULE_ORDER` / `RULE_LEVEL` / `RULE_INFO` 及 `index.html` 规则卡片同步；默认启用
+- benchmark 端 `DefaultRuleConfigs.frontendDefaults()` 同步补上（首跑漏配曾导致 `triggeredCount = 0`，详见 DEVLOG 决策日志 2026/7/8 第二条）
+
+**已知局限：**
+- 短语表固定，不识别未列举的中文客套；后续扩大本地中文 filler corpus
+- 只处理简体中文；繁体中文与常见拼写变体的归一化属于后续升级方向
+- 独立客套判定依赖标点边界启发式（`。！？，、；：` 与空白），不做句法/依存分析
+- 与英文 `FillerRemovalRule` 目前分别注册，未来可能合并为统一的多语社交客套清理入口
+- 已保护 fenced code blocks / inline code / quoted text；仍不保护 JSON-like blocks outside fenced code 与 Markdown tables
+
+**验证用例：**
+
+用例 A（MID，独立客套 + 前缀）：
+- 输入：`我是一个愚蠢的学生,我想问一下,请解释一下递归是什么。谢谢!`
+- 期望输出：`解释一下递归是什么。`
+- 期望改动：包含 `删除自谦`、`删除独立开场`、`删除礼貌前缀 '请'`、`删除结尾客套 '谢谢'`
+
+用例 B（纯英文，语言门控）：
+- 输入：`Please explain recursion.`
+- 期望输出：`Please explain recursion.`（原样返回）
+- 期望改动：`未检测到中文,跳过`
+
+用例 C（绝对不删清单不被误伤）：
+- 输入：`请我不会Python,提示我一下就好。`
+- 期望（MID）：`我不会Python,提示我一下就好。`（只删句首"请"，`我不会` 与 `提示我一下` 都在不删清单里）
+
+**benchmark 结果（v1.8.1）：**
+
+- 在 16 条真实中文 prompt 上跑 benchmark，平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**
+- Chinese Filler Removal 在 3/16 条上触发，触发时平均省 5 token，单条最高压缩率 32.1%
+- 这是真实中文 prompt 上的诚实数字（未使用自造压力样本）；对比 v1.8.0 记录的英文压力样本 22.1%，可以看出真实中文 prompt 本身就比英文简洁、客套少，中文优化天花板天然低于英文
+- 详见 "十一、Benchmark 评测能力与关键发现" 的 v1.8.1 章节
+
+**执行顺序：**
+当前注册顺序为：`FillerRemovalRule → ChineseFillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`。两条 filler 规则职责隔离——英文规则处理英文社交填充语，中文规则处理中文社交客套；由各自的语言门控保证只处理"该处理的输入"。
+
+---
+
+### 2.3 CaseNormalizerRule
 ✅ 已完成并测试
 
 **功能说明：**
@@ -437,11 +562,11 @@ actually
 - 原因：不是明显全大写输入
 
 **执行顺序：**
-当前注册顺序为：`FillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`。先删除社交填充语，再规范明显全大写输入，最后进行任务类型识别。
+当前注册顺序为：`FillerRemovalRule → ChineseFillerRemovalRule → CaseNormalizerRule → TaskAnalyzerRule`。先删除英文和中文社交填充语（两条 filler 规则通过各自的语言门控只处理该处理的输入），再规范明显全大写输入，最后进行任务类型识别。
 
 ---
 
-### 2.3 TaskAnalyzerRule
+### 2.4 TaskAnalyzerRule
 🔧 已实现但有已知局限（基于关键词匹配，非 ML 分类器）
 
 **支持的任务类型及关键词**（`TaskAnalyzerRule.java`，按优先级顺序）：
@@ -489,7 +614,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.4 SemanticCompressorRule
+### 2.5 SemanticCompressorRule
 ✅ 已完成并测试（代码注释标注为"real algorithm"）
 
 **参数**：`compressionLevel`（int，0–100，默认 50）
@@ -559,7 +684,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.5 StructureMinimizerRule
+### 2.6 StructureMinimizerRule
 ✅ 已实现（real algorithm）
 
 **四步清理逻辑**（`StructureMinimizerRule.java`，按实际执行顺序）：
@@ -595,7 +720,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.6 DuplicateSentenceRemoverRule
+### 2.7 DuplicateSentenceRemoverRule
 ✅ 已完成并测试
 
 **功能说明：**
@@ -648,7 +773,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.7 DuplicatePhraseReducerRule
+### 2.8 DuplicatePhraseReducerRule
 ✅ 已完成并测试
 
 **功能说明：**
@@ -712,7 +837,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.8 PunctuationNormalizerRule
+### 2.9 PunctuationNormalizerRule
 ✅ 已完成并测试
 
 **无参数**
@@ -746,7 +871,7 @@ v1.6.2 修复了 WRITING prompt 被 CODING 的 broad `write` keyword 抢先匹�
 
 ---
 
-### 2.9 NumberNormalizerRule
+### 2.10 NumberNormalizerRule
 ✅ 已完成并测试
 
 **无参数**
@@ -1324,7 +1449,7 @@ Content-Type: application/json
 ]
 ```
 
-**用途**：前端可用此接口动态渲染规则配置面板（当前前端硬编码了 15 条规则的 HTML，未实际调用此接口）
+**用途**：前端可用此接口动态渲染规则配置面板（当前前端硬编码了 16 条规则的 HTML，未实际调用此接口）
 
 ---
 
@@ -1449,13 +1574,13 @@ Page 2 才是详细 pipeline audit trail：每个 rule 的 before / after、chan
 
 **状态管理**（`state` 对象，全局单例）：
 - `state.prompt`：当前 textarea 内容
-- `state.rules`：15 条规则的 enabled 和 params 配置；Sentence Budget 和 Length Control 保持注册和显示，但前端默认 disabled
+- `state.rules`：16 条规则的 enabled 和 params 配置；Sentence Budget 和 Length Control 保持注册和显示，但前端默认 disabled
 - `state.result`：最近一次 optimize 的完整响应
 - `state.currentPage`：当前页码（1/2/3/4）
 - `state.completedPages`：已解锁的页码集合（Set）；Page 4 在点击 "Run Quality Check" 时写入
 
 **ℹ 弹窗系统**（`showModal` / `closeModal`）：
-- 所有 15 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目
+- 所有 16 条规则均有 ℹ 按钮，均有对应的 `RULE_INFO` 条目
 - 弹窗内容结构：What it does → Parameters（有参数的规则）→ Example（Before/After）→ Planned improvements
 - 关闭方式：点击 `×` 按钮、点击遮罩层（`onclick="closeModal()"`）、按 `Escape` 键
 - 打开时 `document.body.style.overflow = 'hidden'` 禁止背景滚动；关闭时恢复
@@ -1634,7 +1759,7 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 - 未来可能压缩明显的 section heading、模板套话和装饰性分隔线。
 - 不适合作为普通自然语言 prompt 的默认规则。
 - 第一版如未来实现，应保持 conservative、protected-text-aware，并默认关闭。
-- 当前版本未实现，也不计入当前完成规则数量；当前已实现规则仍为 15 条。
+- 当前版本未实现，也不计入当前完成规则数量；v1.8.1 已实现规则为 16 条。
 
 ---
 
@@ -1727,6 +1852,32 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 - 静态副本不存在时可复现 "尚无评测结果，请先运行 benchmark" 提示，不白屏、不报错。
 - 未改动 `src/main/java` 下任何文件；改动范围仅限 `src/test/`、`benchmark/`、`src/main/resources/static/`、四个 `.md`、`.gitignore`。
 
+### 11.6 v1.8.1 更新：中文 Filler Removal 上线后的评测结果
+
+**评测结果对比：**
+
+| 数据集 | 样本数 | avg compressionRate | Chinese Filler Removal 触发次数 | 备注 |
+|--------|--------|---------------------|-----------------------------|------|
+| 真实中文 prompt（v1.8.0，中文规则上线前） | 16 | 0.0% | — | 16 条规则全部 `triggeredCount = 0` |
+| 真实中文 prompt（v1.8.1，加入 `ChineseFillerRemovalRule` 后） | 16 | **3.6%** | 3 / 16 | 触发时平均省 5 token，单条最高压缩率 32.1% |
+| 英文压力样本（v1.8.0，故意造来触发规则） | 4 | 22.1% | — | 保留作为对照参考 |
+
+**关键理解：**
+- 中文平均压缩率从 0.0% 首次顶到 3.6%，这是双语能力第一个可量化的验证点。
+- 3/16 的触发率和 3.6% 的平均压缩率并不"低"，而是真实中文 prompt 的诚实数字：真实中文本身比英文简洁、客套少，不像英文压力样本那样堆叠 `Hello`、`I hope this helps`、`please let me know`。因此不能拿英文压力样本的 22.1% 去期待中文规则的表现。
+- 中文优化天花板天然低于英文，靠"再加几条中文规则"堆到 20% 以上并不现实；后续中文规则的价值应该从"覆盖率提升"（触发次数）和"触发时省 token 数"两个维度衡量，而不是只看平均压缩率。
+
+**过程中的工程教训（详见 DEVLOG 决策日志 2026/7/8）：**
+
+- 新增规则时的"三点同步"清单：`RuleRegistryConfig` + 前端 `state.rules` + benchmark `DefaultRuleConfigs`。缺任意一点，评测数据都是错的。
+- 本次首跑 benchmark 时，Chinese Filler Removal 的 `triggeredCount = 0`，一度以为规则失效；排查发现 `DefaultRuleConfigs.frontendDefaults()` 漏配，RuleEngine 直接把新规则当 skipped 跳过。补齐配置后 3/16 触发、avg 3.6%。
+
+**下一步：**
+- 扩大 benchmark 中文样本集，覆盖更多真实场景（编程问答、文档生成、debug 求助等）。
+- 评估中文版 Semantic Compressor（词表：类似 `一直以来` → `一直`、`根据以上所述` → `据此` 等等价压缩短语）。
+- 评估中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`），让 `DuplicateSentenceRemoverRule`、`SentenceBudgetRule` 也能识别中文句子。
+- 每加一条中文规则，用 benchmark 单独验证它把哪些样本的压缩率从多少顶到多少，避免"规则堆一起总体好像涨了"这种糊涂账。
+
 ---
 
-*最后更新：2026/7/1 · 维护人：Andy*
+*最后更新：2026/7/8 · 维护人：Andy*

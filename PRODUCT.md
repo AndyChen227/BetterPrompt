@@ -2,17 +2,20 @@
 
 **第一阶段（Level 1）** 处理输入本身的内容，删除和替换无用的词句；**第二阶段（Level 2）** 控制输出的结构和长度，约束 prompt 的格式和体积。
 
-当前版本：v1.8.0。
+当前版本：v1.8.1。
 
 v1.7.0 稳定性更新：本版本未新增用户侧页面或规则，主要将 OpenAI 调用统一到 `OpenAiChatClient`，提升 AI Prompt Generator 和 Quality Check 的可维护性，并通过 `temperature=0` 的评分请求提升 Quality Check 稳定性。已通过本地验证。
 
 v1.8.0 新增评测能力：新增离线评测 harness（`@SpringBootTest + @Tag("benchmark")`），autowire 真实 `RuleEngine` 把优化器当黑盒批量跑数据集，产出 `benchmark-results.json` 与 `benchmark-report.md`；前端新增只读 Page 5 "Benchmark"，展示 overall / byRule / perPrompt 三层数据，负压缩率标红。本版本零侵入，未改动任何 rule / engine / optimizer / model 代码。评测同时得出关键发现：现有规则库为英文中心，对真实中文 prompt 平均压缩率 0.0%；因此项目定位正式扩展为"中英双语 prompt 优化器"，多语言支持由低优先级升为当前最高优先级，第一步先做中文版 Filler Removal。
+
+v1.8.1 双语支持第一步落地：新增 Chinese Filler Removal（Level 1，独立规则类，不改造现有英文 Filler Removal）。规则入口做语言门控——检测 `一-鿿` 汉字，纯英文输入自动 no-op，不干扰英文链路；含中文时按 aggressiveness 三档累积清理：LOW 删独立中文客套（自谦"我是一个愚蠢的学生"、独立开场"我有一个问题"、结尾谢意"谢谢/多谢/辛苦了"），MID 加句首礼貌前缀（请/麻烦/劳驾/帮我），HIGH 加"你可以X吗"这类礼貌包裹壳拆解（默认不开）。设"绝对不删清单"（我不会、不要给我答案、我学的是java、提示我一下 等），命中即放弃删除，宁可漏删不误伤。复用共享 `ProtectedTextProcessor`，fenced code / inline code / quoted text 不受影响。benchmark 16 条真实中文 prompt 平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**，Chinese Filler Removal 在 3/16 条上触发，触发时平均省 5 token，单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（未使用自造压力样本）；对比 v1.8.0 记录的英文压力样本 22.1%，可以看出真实中文本身就比英文简洁、客套少，中文优化天花板天然低于英文。双语能力从"路线图第一优先级"进入"第一步已上线"。
 
 ## 输入优化 — 删掉 prompt 里没用的词和句子
 
 | 功能名称 | 英文名称 | 功能说明 | 类型 | 阶段 | 完成情况 |
 |---------|---------|---------|------|------|---------|
 | 填充语删除 | Filler Removal | 删除 prompt 中的社交性填充语：开头问候语、礼貌开头、中间 filler 词、结尾客套话，可按力度档位（LOW/MID/HIGH）控制清理范围；已接入 `ProtectedTextProcessor` 保护 code / inline code / quoted text | 输入优化 | 第一阶段 | 已完成，语料库待升级 |
+| 中文填充语删除 | Chinese Filler Removal | 删除中文 prompt 中的社交客套：自谦（我是一个愚蠢的学生）、独立开场（我有一个问题）、结尾谢意（谢谢/多谢/辛苦了）为 LOW；MID 加句首礼貌前缀（请/麻烦/劳驾/帮我）；HIGH 加"你可以X吗"礼貌包裹壳拆解，保留中间真实请求。规则入口做语言门控，纯英文输入自动 no-op；共享 `ProtectedTextProcessor` 保护 code / inline code / quoted text；设"绝对不删清单"避开含语义/指令意图的表达（我不会、不要给我答案、我学的是java 等） | 输入优化 | 第一阶段 | 已完成，中文语料库待扩展 |
 | 任务识别 | Task Analyzer | 自动判断这个 prompt 是在问什么类型的问题 | 输入优化 | 第一阶段 | 待升级 |
 | 啰嗦文字替换 | Semantic Compressor | 把常见的冗长表述转换成更简短的表达 | 输入优化 | 第一阶段 | 待升级 |
 | 空白清理 | Structure Minimizer | 删除多余的空行和空格 | 输入优化 | 第一阶段 | 已完成 |
@@ -88,6 +91,6 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Optional visual diff redesign | Page 3 当前纯文本最终对比 | 未来可重新设计更稳定的 quote-aware diff |
 | OpenAI client / Quality Check stability | v1.7.0 已完成统一调用层 | 后续可继续做 Quality Check evaluation refinement |
 | Benchmark harness / Page 5 | v1.8.0 已完成离线 harness 与只读 Page 5 | 扩大 benchmark 中文样本；用 benchmark 验证后续每一条中文规则改动 |
-| 中英双语支持（当前最高优先级） | v1.8.0 benchmark 证实真实中文 prompt 平均压缩率 0.0% | 新建独立中文规则类（首推 `ChineseFillerRemovalRule`），保持单一职责；不改造现有英文规则类 |
+| 中英双语支持（当前最高优先级） | v1.8.1 已迈出第一步：`ChineseFillerRemovalRule` 上线，benchmark 16 条真实中文 prompt 平均压缩率从 0.0% 提升到 3.6%（3/16 触发，触发时平均省 5 token，单条最高 32.1%） | 继续新建独立中文规则类（中文 Semantic Compressor、中文 Sentence 切分器把 `.?!` 扩展为 `。？！` 等），扩大 benchmark 中文样本集，把中文压缩率继续顶起来 |
 
 Structured Prompt Compressor 不属于普通自然语言 prompt 的默认优化流程，后续作为 advanced rule 单独评估。

@@ -14,17 +14,18 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.8.0
-- 当前阶段：已完成 v1.7.0 OpenAI client refactor 和 v1.8.0 离线评测 harness + Page 5 Benchmark。
-- 已完成模块数：15/15（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector）
-- 默认启用规则数：前端默认 13/15 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
+- 当前版本：v1.8.1
+- 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark，以及 v1.8.1 双语支持第一步 ChineseFillerRemovalRule。
+- 已完成模块数：16/16（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector + Chinese Filler Removal）
+- 默认启用规则数：前端默认 14/16 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
 - Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
 - OpenAI 调用架构：OpenAI HTTP 调用已集中到 `OpenAiChatClient`；AI Prompt Generator 和 Quality Check 不再各自维护 OpenAI HTTP / JSON helper。
 - Quality Check hardening：`/api/compare` validates request fields before casting，评分 JSON 继续使用 Jackson `ObjectMapper` / `JsonNode` 解析，scoring 请求使用 `temperature = 0.0` 降低评分波动。
 - v1.8.0 Benchmark 能力：新增 `@SpringBootTest + @Tag("benchmark")` 离线评测 harness，autowire 真实 `RuleEngine` 把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 `benchmark-results.json` 和 `benchmark-report.md`；前端新增只读 Page 5 Benchmark，展示 overall / byRule / perPrompt 三层数据，负压缩率标红。全程零侵入，只新增 test 代码与前端 static 文件，未改动任何 `src/main` 下规则 / 引擎 / model。
 - v1.8.0 关键发现：4 条英文压力样本平均压缩率约 22.1%；16 条真实中文 prompt 平均压缩率 0.0%、总节省 0 token、15 条规则全部 triggeredCount=0。原因是现有规则库英文中心：filler / semantic / format 词表是英文、句子切分用 `.?!` 而中文用 `。？！`、多处分词依赖 `split("\\s+")` 而中文无空格。结论：优化器在为它设计的英文输入上有效，对真实中文输入几乎不工作。
 - 新方向：项目定位从"英文 prompt 优化器"正式扩展为"中英双语 prompt 优化器"；多语言支持从路线图低优先级项提升为当前最高优先级；实施策略为新建独立中文规则类（不改造现有英文规则类），保持单一职责和"加规则只动 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal，用它把中文压缩率从 0 顶起来作为验证。
-- 下一步：实施中文版 Filler Removal 规则类；继续扩大 benchmark 中文样本；后续再评估中文版 Semantic Compressor / Sentence 切分器等；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
+- v1.8.1 双语能力第一步已落地：新增 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有规则。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op；按 aggressiveness 三档累积清理（LOW=独立客套/开场/结尾谢意；MID=+句首礼貌前缀；HIGH=+礼貌壳拆解）；设"绝对不删清单"避开含语义/指令意图的表达（我不会、不要给我答案、我学的是java、提示我一下 等）。16 条真实中文 prompt 平均压缩率从 0.0% 提升到 **3.6%**，Chinese Filler Removal 在 3/16 条上触发、触发时平均省 5 token、单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（对比 v1.8.0 英文压力样本的 22.1%），说明真实中文本身比英文简洁、客套少，中文优化天花板天然低于英文。
+- 下一步：扩大 benchmark 中文样本集；评估中文版 Semantic Compressor / 中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
 
 ---
 
@@ -562,6 +563,43 @@
 
 ---
 
+### ✅ v1.8.1 — ChineseFillerRemovalRule 上线：双语支持第一步（2026/7/8）
+
+产出：
+- 新增 `ChineseFillerRemovalRule`（Level 1），位置：`src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/level1/ChineseFillerRemovalRule.java`；是 BetterPrompt 的第一条中文规则，独立于英文 `FillerRemovalRule`，未改造任何现有英文规则类。
+- 规则入口做语言门控：检测输入是否含 `一-鿿` 汉字，纯英文输入直接 no-op 返回，change 日志记录 `未检测到中文,跳过`，不干扰英文链路。
+- 参数沿用 `aggressiveness`（0-100，默认 50 = MID），映射 LOW/MID/HIGH 累积式：
+  - LOW：独立客套
+    - 自谦：我是一个愚蠢的学生 / 我是个笨学生 / 我比较笨 / 我可能问得比较蠢
+    - 独立开场：我有一个问题 / 我想问一下 / 我想请教一下 / 请问一下
+    - 结尾客套：谢谢 / 谢谢啦 / 谢谢你 / 多谢 / 辛苦了 / 拜托了 / 麻烦了 / 麻烦你了
+  - MID：LOW + 句首礼貌前缀（请 / 麻烦 / 劳驾 / 帮我），只在句首或分句开头裁；`麻烦(?!你?了)` 负向前视避免误吃 `麻烦你了`/`麻烦了` 这类结尾客套
+  - HIGH：MID + 礼貌包裹壳（你可以X吗 / 可以X吗 / 你知道X吗 / 能不能X / 你能X），拆掉外壳保留中间真实请求 X
+- "绝对不删清单"：即使表面像客套，命中即放弃删除，宁可漏删不误伤：
+  - 技能/知识状态：我不会 / 我不太懂 / 我对这个知识点完全不熟悉 / 我学的是...
+  - 指令类：不要给我答案 / 先不要给我思路和代码 / 提示我一下 / 先自己想一想 / 配合图片 / 一步一步 / 给我思路和公式
+- 复用共享 `ProtectedTextProcessor.transformOutsideProtectedText(...)`，fenced code / inline code / quoted text 完全不受影响。
+- 残余标点清理最小化：只清理因删除产生的开头/结尾孤立空白与逗号，连续中英文逗号折叠为单个；不做通用标点规范化（避免误伤 `...` 等已有标点）。
+- 每处具体删除都写入 changes，格式沿用现有规则风格：`[aggressiveness=TIER] 删除自谦/独立开场/结尾客套/礼貌前缀 或 拆除礼貌壳: '...'`。
+- 注册：`RuleRegistryConfig` 中在 `FillerRemovalRule` 之后新增一行 `new ChineseFillerRemovalRule()`；前端 `state.rules` / `RULE_ORDER` / `RULE_LEVEL` / `RULE_INFO` 和 `index.html` 卡片同步；`DefaultRuleConfigs.frontendDefaults()` 同步补上（详见决策日志 2026/7/8 第二条）。
+- Level 1 UI 规则数量从 9 rules 更新为 10 rules；前端默认启用规则数从 13/15 更新为 14/16。
+
+评测结果（本次最重要的记录）：
+- 在 16 条真实中文 prompt 上跑 benchmark，平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**。
+- Chinese Filler Removal 在 3/16 条上触发，触发时平均省 5 token，单条最高压缩率 32.1%。
+- 这是真实中文 prompt 上的诚实数字（非自造压力样本）。对比 v1.8.0 记录的英文压力样本 22.1%，说明真实中文 prompt 本身就比英文简洁、客套少，中文优化天花板天然低于英文；后续中文规则的价值不能用英文压力样本的数字去期待。
+
+验证：
+- 前端手动测试：`我是一个愚蠢的学生,我想问一下,请解释一下递归是什么。谢谢!`（MID）→ `解释一下递归是什么。`，changes 面板显示每处具体删除。
+- 首跑 benchmark 时中文规则 `triggeredCount = 0`，一度以为规则失效；排查发现 `DefaultRuleConfigs.frontendDefaults()` 未同步新规则，RuleEngine 把它当 skipped 直接跳过。补齐配置后 3/16 条触发、avg compressionRate 提升到 3.6%。详见决策日志 2026/7/8 第二条。
+- `git diff` 影响范围：新增 `ChineseFillerRemovalRule.java`；修改 `RuleRegistryConfig.java`、`DefaultRuleConfigs.java`、前端 `state.rules`/`RULE_ORDER`/`RULE_LEVEL`/`RULE_INFO`/`index.html` 卡片及 style；未改动 `RuleEngine`、`RuleConfig`、`StepResult`、任何现有规则或 optimizer/model 逻辑。
+
+状态：
+- 双语支持第一步完成；中文压缩率首次从 0 顶起来（0.0% → 3.6%）。
+- 下一步扩大 benchmark 中文样本集，评估中文版 Semantic Compressor / 中文 Sentence 切分器等，把中文压缩率继续顶起来。
+
+---
+
 ## 后续升级候选池
 
 - Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
@@ -615,6 +653,8 @@
 | 2026/5/8 | RuleEngine 增加 rule-level fault isolation | 单条规则失败不应中断完整优化链路；记录 `status="error"` StepResult 并保持 currentText 不变，可以保留可审计性并让后续规则继续工作。 |
 | 2026/7/1 | 先建离线评测 harness 再动规则库 | 在改任何规则之前先量出地基问题：4 条英文样本压缩率 22.1% 而 16 条中文样本压缩率 0.0%，直接暴露"规则库英文中心"这个根因。评测结果同时也是双语改造的施工蓝图——中文压缩率从 0 到多少可以作为每一步改动的可量化验证。若先动规则再补评测，就没有基线可比，也没法证明每一步是否真的把中文压缩率顶起来了。 |
 | 2026/7/1 | 中文支持用独立规则类而非改造现有英文规则类 | 保持每条规则的单一职责："英文 filler" 和 "中文 filler" 在词表、句子切分、分词方式上完全不同，塞进同一个类只会让规则变成大杂烩，测试与维护成本非线性上升。独立类还保留了"加规则只改 `RuleRegistryConfig`"的架构约束：新增中文规则不动任何现有 Java 文件、不动任何前端逻辑，风险最低。 |
+| 2026/7/8 | 实施验证：v1.8.1 落地时确认继续走"独立中文规则类"路径，不改造英文 `FillerRemovalRule` | 与 2026/7/1 定下的策略一致，落地时再次评估过合并方案，仍然否掉。首版实测表明该路径改动极小：`ChineseFillerRemovalRule.java` 是全新文件，`RuleEngine`、`RuleConfig`、`StepResult` 和任何现有规则（含英文 `FillerRemovalRule`）均一行未动，只加三点同步（见下一条）。这条 v1.8.1 里的"证据式确认"让后续中文规则（Semantic Compressor / Sentence 切分器等）可以放心沿用相同模式。 |
+| 2026/7/8 | 新增规则的默认配置必须做"三点同步"：`RuleRegistryConfig` + 前端 `state.rules` + benchmark `DefaultRuleConfigs` | 首跑 benchmark 发现 Chinese Filler Removal `triggeredCount = 0`，一度怀疑规则失效；排查发现只同步了 `RuleRegistryConfig` 和前端 `state.rules`，漏了 `src/test/.../benchmark/DefaultRuleConfigs.frontendDefaults()`。RuleEngine 把配置缺失的规则当 `enabled=false` 直接标 skipped，benchmark 报告因此显示 0.0%。补齐后 3/16 触发、avg 3.6%。以后新增规则一律按"三点同步"清单核对，缺任意一点评测数据都是错的。 |
 ---
 
 ## 风险与阻塞
@@ -667,7 +707,7 @@
 
 ## 下一步行动
 
-1. 实施中文版 Filler Removal 规则类（`ChineseFillerRemovalRule`），用离线 benchmark 验证中文样本压缩率从 0% 顶起来。
+1. 中文版 Filler Removal 已在 v1.8.1 完成（中文样本平均压缩率 0.0% → 3.6%）；接下来评估中文版 Semantic Compressor、中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来。
 2. 扩大 benchmark 中文样本集，确保规则改动能被可量化度量。
 3. 继续评估 Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
 
