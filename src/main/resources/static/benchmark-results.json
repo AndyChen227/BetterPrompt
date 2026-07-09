@@ -1,497 +1,709 @@
 {
-  "generatedAt" : "2026-07-07T23:06:30.978937100-07:00",
-  "sampleCount" : 16,
-  "overall" : {
+  "generatedAt" : "2026-07-08T22:54:23.439734200-07:00",
+  "groups" : [ {
+    "groupId" : "zh",
+    "label" : "中文真实 Prompt (real-zh)",
     "sampleCount" : 16,
-    "totalOriginalTokens" : 342,
-    "totalFinalTokens" : 327,
-    "totalTokensSaved" : 15,
-    "avgCompressionRate" : 3.6,
+    "overall" : {
+      "sampleCount" : 16,
+      "totalOriginalTokens" : 342,
+      "totalFinalTokens" : 327,
+      "totalTokensSaved" : 15,
+      "avgCompressionRate" : 3.6,
+      "medianCompressionRate" : 0.0,
+      "minCompressionRate" : 0.0,
+      "maxCompressionRate" : 32.1,
+      "avgTokensSavedPerPrompt" : 0.94
+    },
+    "byRule" : [ {
+      "ruleName" : "Chinese Filler Removal",
+      "totalTokensSaved" : 15,
+      "triggeredCount" : 3,
+      "avgTokensSavedWhenTriggered" : 5.0
+    }, {
+      "ruleName" : "Filler Removal",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Case Normalizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Task Analyzer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Semantic Compressor",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Structure Minimizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Duplicate Sentence Remover",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Duplicate Phrase Reducer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Punctuation Normalizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Number Normalizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Output Format Deduplicator",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Constraint Deduplicator",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Instruction Conflict Detector",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Sentence Budget",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Length Control",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Format Control",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    } ],
+    "perPrompt" : [ {
+      "id" : "real-zh-001",
+      "source" : "real-zh",
+      "originalTokens" : 26,
+      "finalTokens" : 26,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-002",
+      "source" : "real-zh",
+      "originalTokens" : 31,
+      "finalTokens" : 31,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-003",
+      "source" : "real-zh",
+      "originalTokens" : 11,
+      "finalTokens" : 11,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-004",
+      "source" : "real-zh",
+      "originalTokens" : 5,
+      "finalTokens" : 5,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-005",
+      "source" : "real-zh",
+      "originalTokens" : 26,
+      "finalTokens" : 26,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-006",
+      "source" : "real-zh",
+      "originalTokens" : 11,
+      "finalTokens" : 11,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-007",
+      "source" : "real-zh",
+      "originalTokens" : 22,
+      "finalTokens" : 17,
+      "tokensSaved" : 5,
+      "compressionRate" : 22.7,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 5,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-008",
+      "source" : "real-zh",
+      "originalTokens" : 27,
+      "finalTokens" : 27,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-009",
+      "source" : "real-zh",
+      "originalTokens" : 7,
+      "finalTokens" : 7,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-010",
+      "source" : "real-zh",
+      "originalTokens" : 31,
+      "finalTokens" : 30,
+      "tokensSaved" : 1,
+      "compressionRate" : 3.2,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 1,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-011",
+      "source" : "real-zh",
+      "originalTokens" : 21,
+      "finalTokens" : 21,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-012",
+      "source" : "real-zh",
+      "originalTokens" : 28,
+      "finalTokens" : 19,
+      "tokensSaved" : 9,
+      "compressionRate" : 32.1,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 9,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-013",
+      "source" : "real-zh",
+      "originalTokens" : 40,
+      "finalTokens" : 40,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-014",
+      "source" : "real-zh",
+      "originalTokens" : 22,
+      "finalTokens" : 22,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-015",
+      "source" : "real-zh",
+      "originalTokens" : 17,
+      "finalTokens" : 17,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "real-zh-016",
+      "source" : "real-zh",
+      "originalTokens" : 17,
+      "finalTokens" : 17,
+      "tokensSaved" : 0,
+      "compressionRate" : 0.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    } ]
+  }, {
+    "groupId" : "en",
+    "label" : "英文合成压力样本 (stress-en)",
+    "sampleCount" : 4,
+    "overall" : {
+      "sampleCount" : 4,
+      "totalOriginalTokens" : 65,
+      "totalFinalTokens" : 38,
+      "totalTokensSaved" : 27,
+      "avgCompressionRate" : 38.0,
+      "medianCompressionRate" : 38.2,
+      "minCompressionRate" : 20.0,
+      "maxCompressionRate" : 55.6,
+      "avgTokensSavedPerPrompt" : 6.75
+    },
+    "byRule" : [ {
+      "ruleName" : "Filler Removal",
+      "totalTokensSaved" : 12,
+      "triggeredCount" : 2,
+      "avgTokensSavedWhenTriggered" : 6.0
+    }, {
+      "ruleName" : "Output Format Deduplicator",
+      "totalTokensSaved" : 10,
+      "triggeredCount" : 1,
+      "avgTokensSavedWhenTriggered" : 10.0
+    }, {
+      "ruleName" : "Case Normalizer",
+      "totalTokensSaved" : 4,
+      "triggeredCount" : 1,
+      "avgTokensSavedWhenTriggered" : 4.0
+    }, {
+      "ruleName" : "Duplicate Sentence Remover",
+      "totalTokensSaved" : 3,
+      "triggeredCount" : 1,
+      "avgTokensSavedWhenTriggered" : 3.0
+    }, {
+      "ruleName" : "Chinese Filler Removal",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Task Analyzer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Semantic Compressor",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Structure Minimizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Duplicate Phrase Reducer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Punctuation Normalizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Number Normalizer",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Constraint Deduplicator",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Instruction Conflict Detector",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Sentence Budget",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Length Control",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    }, {
+      "ruleName" : "Format Control",
+      "totalTokensSaved" : 0,
+      "triggeredCount" : 0,
+      "avgTokensSavedWhenTriggered" : 0.0
+    } ],
+    "perPrompt" : [ {
+      "id" : "stress-en-001",
+      "source" : "stress-en",
+      "originalTokens" : 23,
+      "finalTokens" : 12,
+      "tokensSaved" : 11,
+      "compressionRate" : 47.8,
+      "byRule" : {
+        "Filler Removal" : 11,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "stress-en-002",
+      "source" : "stress-en",
+      "originalTokens" : 14,
+      "finalTokens" : 10,
+      "tokensSaved" : 4,
+      "compressionRate" : 28.6,
+      "byRule" : {
+        "Filler Removal" : 1,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 4,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "stress-en-003",
+      "source" : "stress-en",
+      "originalTokens" : 10,
+      "finalTokens" : 8,
+      "tokensSaved" : 2,
+      "compressionRate" : 20.0,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 3,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 0,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    }, {
+      "id" : "stress-en-004",
+      "source" : "stress-en",
+      "originalTokens" : 18,
+      "finalTokens" : 8,
+      "tokensSaved" : 10,
+      "compressionRate" : 55.6,
+      "byRule" : {
+        "Filler Removal" : 0,
+        "Chinese Filler Removal" : 0,
+        "Case Normalizer" : 0,
+        "Task Analyzer" : 0,
+        "Semantic Compressor" : 0,
+        "Structure Minimizer" : 0,
+        "Duplicate Sentence Remover" : 0,
+        "Duplicate Phrase Reducer" : 0,
+        "Punctuation Normalizer" : 0,
+        "Number Normalizer" : 0,
+        "Output Format Deduplicator" : 10,
+        "Constraint Deduplicator" : 0,
+        "Instruction Conflict Detector" : 0,
+        "Sentence Budget" : 0,
+        "Length Control" : 0,
+        "Format Control" : 0
+      }
+    } ]
+  } ],
+  "totalOverall" : {
+    "sampleCount" : 20,
+    "totalOriginalTokens" : 407,
+    "totalFinalTokens" : 365,
+    "totalTokensSaved" : 42,
+    "avgCompressionRate" : 10.5,
     "medianCompressionRate" : 0.0,
     "minCompressionRate" : 0.0,
-    "maxCompressionRate" : 32.1,
-    "avgTokensSavedPerPrompt" : 0.94
-  },
-  "byRule" : [ {
-    "ruleName" : "Chinese Filler Removal",
-    "totalTokensSaved" : 15,
-    "triggeredCount" : 3,
-    "avgTokensSavedWhenTriggered" : 5.0
-  }, {
-    "ruleName" : "Filler Removal",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Case Normalizer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Task Analyzer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Semantic Compressor",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Structure Minimizer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Duplicate Sentence Remover",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Duplicate Phrase Reducer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Punctuation Normalizer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Number Normalizer",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Output Format Deduplicator",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Constraint Deduplicator",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Instruction Conflict Detector",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Sentence Budget",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Length Control",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  }, {
-    "ruleName" : "Format Control",
-    "totalTokensSaved" : 0,
-    "triggeredCount" : 0,
-    "avgTokensSavedWhenTriggered" : 0.0
-  } ],
-  "perPrompt" : [ {
-    "id" : "real-zh-001",
-    "source" : "real-zh",
-    "originalTokens" : 26,
-    "finalTokens" : 26,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-002",
-    "source" : "real-zh",
-    "originalTokens" : 31,
-    "finalTokens" : 31,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-003",
-    "source" : "real-zh",
-    "originalTokens" : 11,
-    "finalTokens" : 11,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-004",
-    "source" : "real-zh",
-    "originalTokens" : 5,
-    "finalTokens" : 5,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-005",
-    "source" : "real-zh",
-    "originalTokens" : 26,
-    "finalTokens" : 26,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-006",
-    "source" : "real-zh",
-    "originalTokens" : 11,
-    "finalTokens" : 11,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-007",
-    "source" : "real-zh",
-    "originalTokens" : 22,
-    "finalTokens" : 17,
-    "tokensSaved" : 5,
-    "compressionRate" : 22.7,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 5,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-008",
-    "source" : "real-zh",
-    "originalTokens" : 27,
-    "finalTokens" : 27,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-009",
-    "source" : "real-zh",
-    "originalTokens" : 7,
-    "finalTokens" : 7,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-010",
-    "source" : "real-zh",
-    "originalTokens" : 31,
-    "finalTokens" : 30,
-    "tokensSaved" : 1,
-    "compressionRate" : 3.2,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 1,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-011",
-    "source" : "real-zh",
-    "originalTokens" : 21,
-    "finalTokens" : 21,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-012",
-    "source" : "real-zh",
-    "originalTokens" : 28,
-    "finalTokens" : 19,
-    "tokensSaved" : 9,
-    "compressionRate" : 32.1,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 9,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-013",
-    "source" : "real-zh",
-    "originalTokens" : 40,
-    "finalTokens" : 40,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-014",
-    "source" : "real-zh",
-    "originalTokens" : 22,
-    "finalTokens" : 22,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-015",
-    "source" : "real-zh",
-    "originalTokens" : 17,
-    "finalTokens" : 17,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  }, {
-    "id" : "real-zh-016",
-    "source" : "real-zh",
-    "originalTokens" : 17,
-    "finalTokens" : 17,
-    "tokensSaved" : 0,
-    "compressionRate" : 0.0,
-    "byRule" : {
-      "Filler Removal" : 0,
-      "Chinese Filler Removal" : 0,
-      "Case Normalizer" : 0,
-      "Task Analyzer" : 0,
-      "Semantic Compressor" : 0,
-      "Structure Minimizer" : 0,
-      "Duplicate Sentence Remover" : 0,
-      "Duplicate Phrase Reducer" : 0,
-      "Punctuation Normalizer" : 0,
-      "Number Normalizer" : 0,
-      "Output Format Deduplicator" : 0,
-      "Constraint Deduplicator" : 0,
-      "Instruction Conflict Detector" : 0,
-      "Sentence Budget" : 0,
-      "Length Control" : 0,
-      "Format Control" : 0
-    }
-  } ]
+    "maxCompressionRate" : 55.6,
+    "avgTokensSavedPerPrompt" : 2.1
+  }
 }

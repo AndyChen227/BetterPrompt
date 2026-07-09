@@ -21,6 +21,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -85,16 +86,83 @@ class BenchmarkHarness {
             perPrompt.add(evaluate(sample));
         }
 
-        OverallStats overall = aggregateOverall(perPrompt);
-        List<RuleContribution> byRule = aggregateByRule(perPrompt);
+        // 按语言分组聚合(real-zh → zh、stress-en → en);全量合计单独放 totalOverall。
+        List<GroupResult> groups = aggregateGroups(perPrompt);
+        OverallStats totalOverall = aggregateOverall(perPrompt);
 
         Files.createDirectories(RESULTS_DIR);
-        writeJsonReport(perPrompt, overall, byRule);
-        writeMarkdownReport(perPrompt, overall, byRule);
+        writeJsonReport(groups, totalOverall);
+        writeMarkdownReport(groups, totalOverall);
 
-        System.out.println("[Benchmark] Evaluated " + samples.size() + " samples.");
+        System.out.println("[Benchmark] Evaluated " + samples.size() + " samples across "
+                + groups.size() + " group(s).");
         System.out.println("[Benchmark] JSON:     " + RESULTS_JSON.toAbsolutePath());
         System.out.println("[Benchmark] Markdown: " + REPORT_MD.toAbsolutePath());
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  分组:按 source 的语言后缀把样本聚成若干组
+    // ─────────────────────────────────────────────────────────────
+
+    /**
+     * 把 per-prompt 结果按语言分组,并在每组内部复用整体聚合逻辑。
+     *
+     * 分组键取 source 的语言后缀(最后一个 '-' 之后的片段):
+     * {@code real-zh → zh}、{@code stress-en → en}、将来 {@code real-en → en}。
+     * 这样"真实英文"和"合成英文"会自然并入同一个 en 组。
+     * 组的先后顺序按其在数据集中的首次出现顺序(zh 在前、en 在后)。
+     *
+     * @param perPrompt 全部样本的评测结果(保持数据集原始顺序)
+     * @return 分组结果列表,每组含 overall / byRule / perPrompt,结构与非分组时一致
+     */
+    private List<GroupResult> aggregateGroups(List<PerPromptResult> perPrompt) {
+        // LinkedHashMap 保留首次出现顺序,保证 zh 组排在 en 组前面
+        Map<String, List<PerPromptResult>> buckets = new LinkedHashMap<>();
+        for (PerPromptResult r : perPrompt) {
+            buckets.computeIfAbsent(groupIdFor(r.source()), k -> new ArrayList<>()).add(r);
+        }
+
+        List<GroupResult> groups = new ArrayList<>();
+        for (Map.Entry<String, List<PerPromptResult>> e : buckets.entrySet()) {
+            String groupId = e.getKey();
+            List<PerPromptResult> sub = e.getValue();
+            groups.add(new GroupResult(
+                    groupId,
+                    labelFor(groupId),
+                    sub.size(),
+                    aggregateOverall(sub),
+                    aggregateByRule(sub),
+                    sub
+            ));
+        }
+        return groups;
+    }
+
+    /**
+     * 从 source 提取分组键(语言后缀)。
+     *
+     * @param source 样本来源标签,如 {@code real-zh} / {@code stress-en}
+     * @return 语言组 id,如 {@code zh} / {@code en};无法解析时回退为 {@code other}
+     */
+    private static String groupIdFor(String source) {
+        if (source == null || source.isBlank()) return "other";
+        int dash = source.lastIndexOf('-');
+        String lang = dash >= 0 ? source.substring(dash + 1) : source;
+        return lang.isBlank() ? "other" : lang.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 分组键 → 人读标签。前端 Page 5 也会用到该 label 作为板块标题。
+     *
+     * @param groupId 语言组 id
+     * @return 该组的中文标签
+     */
+    private static String labelFor(String groupId) {
+        return switch (groupId) {
+            case "zh" -> "中文真实 Prompt (real-zh)";
+            case "en" -> "英文合成压力样本 (stress-en)";
+            default -> groupId;
+        };
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -263,45 +331,71 @@ class BenchmarkHarness {
     /**
      * 输出机器可读的 JSON 成绩单,供前端后续消费。
      *
-     * 字段布局:
+     * 分组结构(每组内部字段与旧的非分组结构完全一致):
      *   {
      *     "generatedAt": ISO-8601,
-     *     "sampleCount": N,
-     *     "overall": { ... },
-     *     "byRule":  [ { ruleName, totalTokensSaved, triggeredCount, avgTokensSavedWhenTriggered } ],
-     *     "perPrompt": [ { id, source, originalTokens, finalTokens, tokensSaved, compressionRate, byRule } ]
+     *     "groups": [
+     *       {
+     *         "groupId": "zh",
+     *         "label": "...",
+     *         "sampleCount": N,
+     *         "overall":  { ... },
+     *         "byRule":   [ { ruleName, totalTokensSaved, triggeredCount, avgTokensSavedWhenTriggered } ],
+     *         "perPrompt":[ { id, source, originalTokens, finalTokens, tokensSaved, compressionRate, byRule } ]
+     *       },
+     *       { "groupId": "en", ... }
+     *     ],
+     *     "totalOverall": { ... }   // 全量合计,单独放,不与分组混淆
      *   }
      */
-    private void writeJsonReport(List<PerPromptResult> perPrompt,
-                                 OverallStats overall,
-                                 List<RuleContribution> byRule) throws Exception {
+    private void writeJsonReport(List<GroupResult> groups,
+                                 OverallStats totalOverall) throws Exception {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("generatedAt", OffsetDateTime.now().toString());
-        root.put("sampleCount", perPrompt.size());
-        root.put("overall", overall);
-        root.put("byRule", byRule);
-        root.put("perPrompt", perPrompt);
+        root.put("groups", groups);
+        root.put("totalOverall", totalOverall);
 
         ObjectMapper pretty = objectMapper.copy().enable(SerializationFeature.INDENT_OUTPUT);
         Files.writeString(RESULTS_JSON, pretty.writeValueAsString(root));
     }
 
     /**
-     * 输出人读 Markdown 报告:整体总表 + 按贡献排序的规则表。
+     * 输出人读 Markdown 报告:按分组各出一节(整体总表 + 规则贡献榜),末尾附全量合计。
      *
-     * 只放两张关键表,不放原文对比;需要细节看 JSON。
+     * 只放关键表,不放原文对比;需要细节看 JSON。
      */
-    private void writeMarkdownReport(List<PerPromptResult> perPrompt,
-                                     OverallStats overall,
-                                     List<RuleContribution> byRule) throws Exception {
+    private void writeMarkdownReport(List<GroupResult> groups,
+                                     OverallStats totalOverall) throws Exception {
+        int totalSamples = 0;
+        for (GroupResult g : groups) totalSamples += g.sampleCount();
+
         StringBuilder sb = new StringBuilder();
         sb.append("# BetterPrompt Benchmark Report\n\n");
         sb.append("- Generated: ").append(OffsetDateTime.now()).append('\n');
-        sb.append("- Sample count: ").append(perPrompt.size()).append('\n');
+        sb.append("- Groups: ").append(groups.size()).append('\n');
+        sb.append("- Total sample count: ").append(totalSamples).append('\n');
         sb.append('\n');
 
-        // 整体总表
-        sb.append("## Overall\n\n");
+        // 每个分组一节
+        for (GroupResult g : groups) {
+            sb.append("## Group: ").append(g.label())
+              .append(" (`").append(g.groupId()).append("`)\n\n");
+            sb.append("- Sample count: ").append(g.sampleCount()).append('\n');
+            sb.append('\n');
+            appendOverallTable(sb, g.overall());
+            appendByRuleTable(sb, g.byRule(), g.sampleCount());
+        }
+
+        // 全量合计(单独一节,不与分组混淆)
+        sb.append("## Total (all groups)\n\n");
+        appendOverallTable(sb, totalOverall);
+
+        Files.writeString(REPORT_MD, sb.toString());
+    }
+
+    /** 追加一张整体指标总表。 */
+    private void appendOverallTable(StringBuilder sb, OverallStats overall) {
+        sb.append("### Overall\n\n");
         sb.append("| Metric | Value |\n");
         sb.append("| --- | ---: |\n");
         sb.append("| Total original tokens | ").append(overall.totalOriginalTokens()).append(" |\n");
@@ -313,10 +407,12 @@ class BenchmarkHarness {
         sb.append("| Min compression rate (%) | ").append(overall.minCompressionRate()).append(" |\n");
         sb.append("| Max compression rate (%) | ").append(overall.maxCompressionRate()).append(" |\n");
         sb.append('\n');
+    }
 
-        // 规则贡献榜(按 totalTokensSaved 降序)
-        sb.append("## Per-Rule Contribution\n\n");
-        sb.append("Rules sorted by total tokens saved across the dataset.\n\n");
+    /** 追加一张按贡献降序排列的规则表。 */
+    private void appendByRuleTable(StringBuilder sb, List<RuleContribution> byRule, int sampleCount) {
+        sb.append("### Per-Rule Contribution\n\n");
+        sb.append("Rules sorted by total tokens saved across this group.\n\n");
         sb.append("| Rank | Rule | Total Saved | Triggered on | Avg when triggered |\n");
         sb.append("| ---: | --- | ---: | ---: | ---: |\n");
         int rank = 1;
@@ -324,12 +420,10 @@ class BenchmarkHarness {
             sb.append("| ").append(rank++).append(" | ")
               .append(rc.ruleName()).append(" | ")
               .append(rc.totalTokensSaved()).append(" | ")
-              .append(rc.triggeredCount()).append(" / ").append(perPrompt.size()).append(" | ")
+              .append(rc.triggeredCount()).append(" / ").append(sampleCount).append(" | ")
               .append(rc.avgTokensSavedWhenTriggered()).append(" |\n");
         }
         sb.append('\n');
-
-        Files.writeString(REPORT_MD, sb.toString());
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -395,5 +489,27 @@ class BenchmarkHarness {
             long totalTokensSaved,
             long triggeredCount,
             double avgTokensSavedWhenTriggered
+    ) {}
+
+    /**
+     * 单个语言分组的聚合结果。
+     *
+     * overall / byRule / perPrompt 三个字段的结构与非分组时完全一致,
+     * 只是作用范围收窄到本组样本,便于前端按组独立渲染。
+     *
+     * @param groupId     语言组 id(zh / en / ...)
+     * @param label       人读标签,同时用作前端板块标题
+     * @param sampleCount 本组样本数
+     * @param overall     本组整体聚合指标
+     * @param byRule      本组按规则贡献(按 totalTokensSaved 降序)
+     * @param perPrompt   本组逐条样本明细
+     */
+    record GroupResult(
+            String groupId,
+            String label,
+            int sampleCount,
+            OverallStats overall,
+            List<RuleContribution> byRule,
+            List<PerPromptResult> perPrompt
     ) {}
 }

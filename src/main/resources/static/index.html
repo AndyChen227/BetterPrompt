@@ -681,35 +681,9 @@
     <!-- 状态区:加载中 / 缺失数据的友好提示 -->
     <div id="bmStatus"></div>
 
-    <!-- 顶部三张大数字卡:平均压缩率 / 累计节省 tokens / 样本数 -->
-    <div class="stats-bar cols-3" id="bmStatsBar" style="display:none;"></div>
-
-    <!-- 按规则贡献排序的横向条形图,复用 Page 3 的 canvas 画法 -->
-    <div class="applied-section" id="bmChartWrap" style="display:none;">
-      <div class="applied-title">Token Savings by Rule</div>
-      <div class="card chart-card">
-        <canvas id="bmChartCanvas"></canvas>
-      </div>
-    </div>
-
-    <!-- Per-prompt 明细表 -->
-    <div class="applied-section" id="bmTableWrap" style="display:none;">
-      <div class="applied-title">Per-Prompt Details</div>
-      <div class="card">
-        <table class="bm-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th class="bm-num">Original Tokens</th>
-              <th class="bm-num">Final Tokens</th>
-              <th class="bm-num">Tokens Saved</th>
-              <th class="bm-num">Compression Rate</th>
-            </tr>
-          </thead>
-          <tbody id="bmTableBody"></tbody>
-        </table>
-      </div>
-    </div>
+    <!-- 分组板块容器:由 app.js 按 groups 渲染(中文组 + 英文组,各含统计卡 / 图表 / 明细表)。
+         兼容旧的非分组 JSON 时按单组渲染。 -->
+    <div id="bmGroups"></div>
 
   </div>
 </div>

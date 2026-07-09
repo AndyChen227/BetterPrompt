@@ -2,13 +2,15 @@
 
 **第一阶段（Level 1）** 处理输入本身的内容，删除和替换无用的词句；**第二阶段（Level 2）** 控制输出的结构和长度，约束 prompt 的格式和体积。
 
-当前版本：v1.8.1。
+当前版本：v1.8.3。
 
 v1.7.0 稳定性更新：本版本未新增用户侧页面或规则，主要将 OpenAI 调用统一到 `OpenAiChatClient`，提升 AI Prompt Generator 和 Quality Check 的可维护性，并通过 `temperature=0` 的评分请求提升 Quality Check 稳定性。已通过本地验证。
 
 v1.8.0 新增评测能力：新增离线评测 harness（`@SpringBootTest + @Tag("benchmark")`），autowire 真实 `RuleEngine` 把优化器当黑盒批量跑数据集，产出 `benchmark-results.json` 与 `benchmark-report.md`；前端新增只读 Page 5 "Benchmark"，展示 overall / byRule / perPrompt 三层数据，负压缩率标红。本版本零侵入，未改动任何 rule / engine / optimizer / model 代码。评测同时得出关键发现：现有规则库为英文中心，对真实中文 prompt 平均压缩率 0.0%；因此项目定位正式扩展为"中英双语 prompt 优化器"，多语言支持由低优先级升为当前最高优先级，第一步先做中文版 Filler Removal。
 
 v1.8.1 双语支持第一步落地：新增 Chinese Filler Removal（Level 1，独立规则类，不改造现有英文 Filler Removal）。规则入口做语言门控——检测 `一-鿿` 汉字，纯英文输入自动 no-op，不干扰英文链路；含中文时按 aggressiveness 三档累积清理：LOW 删独立中文客套（自谦"我是一个愚蠢的学生"、独立开场"我有一个问题"、结尾谢意"谢谢/多谢/辛苦了"），MID 加句首礼貌前缀（请/麻烦/劳驾/帮我），HIGH 加"你可以X吗"这类礼貌包裹壳拆解（默认不开）。设"绝对不删清单"（我不会、不要给我答案、我学的是java、提示我一下 等），命中即放弃删除，宁可漏删不误伤。复用共享 `ProtectedTextProcessor`，fenced code / inline code / quoted text 不受影响。benchmark 16 条真实中文 prompt 平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**，Chinese Filler Removal 在 3/16 条上触发，触发时平均省 5 token，单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（未使用自造压力样本）；对比 v1.8.0 记录的英文压力样本 22.1%，可以看出真实中文本身就比英文简洁、客套少，中文优化天花板天然低于英文。双语能力从"路线图第一优先级"进入"第一步已上线"。
+
+v1.8.3 将评测体系升级为"按语言分组"。数据集扩展为 16 条 `real-zh` 真实中文 prompt + 4 条 `stress-en` 英文合成压力样本（一条客套多、一条全大写、一条重复句、一条重复格式要求），通过 `source` 字段区分，按 `source` 前缀映射分组（`real-zh → zh`、`stress-en → en`，预留将来的 `real-en` 真实英文组）。评测 harness 输出升级为 `groups` 分组结构，每组独立 overall / byRule / perPrompt，全量合计单独放 `totalOverall`；Page 5 升级为分组展示，每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组标题旁强制标注"合成样本，用于验证规则触发，不代表真实场景表现"。方法论上真实数据与合成压力样本严格分开统计、展示、解读，两组数字绝不混合报告——真实组回答"优化器在真实输入上是否有效"，合成组只回答"规则触发行为是否正确"。当前分组结果：中文真实组 **3.6%**（诚实基线），英文合成组 **38.0%**（仅规则触发验证用途，不代表真实效果）。本版本只增强既有 Benchmark 模块的聚合与展示口径，未新增用户侧规则，也未改动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。
 
 ## 输入优化 — 删掉 prompt 里没用的词和句子
 
@@ -67,6 +69,8 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 
 关键发现（v1.8.0）：4 条英文压力样本平均压缩率约 22.1%，16 条真实中文 prompt 平均压缩率 0.0%、总节省 0 token，15 条规则全部 `triggeredCount = 0`。根因是现有规则库为英文中心：filler / semantic / format 词表是英文；句子切分用 `.?!` 而中文使用 `。？！`；多处分词依赖 `split("\\s+")` 而中文无空格。因此项目定位从"英文 prompt 优化器"扩展为"中英双语 prompt 优化器"，多语言支持从路线图低优先级项提升为当前最高优先级。实施策略是新建独立中文规则类（例如 `ChineseFillerRemovalRule`），不改造现有英文规则类，保持单一职责和"加规则只改 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal 作为可量化验证。
 
+按语言分组升级（v1.8.3）：数据集扩展为 16 条 `real-zh` 真实中文 prompt + 4 条 `stress-en` 英文合成压力样本，按 `source` 前缀映射分组（`real-zh → zh`、`stress-en → en`，预留将来的 `real-en`）。评测 harness 输出升级为 `groups` 分组结构（每组独立 overall / byRule / perPrompt），全量合计单独放 `totalOverall`，报告同步分组；Page 5 升级为分组展示，每组独立统计卡、规则贡献图和可折叠 per-prompt 明细表（默认按压缩率降序、零变化行弱化、负值标红、默认折叠），并兼容旧版非分组 JSON 降级为单组渲染。方法论上真实数据与合成压力样本严格分开统计、分开展示、分开解读，两组数字绝不混合报告：真实组回答"优化器在真实输入上是否有效"，合成组只回答"规则触发行为是否正确"，因此英文合成组在 UI 上强制标注"合成样本，用于验证规则触发，不代表真实场景表现"。当前分组结果：中文真实组 3.6%（诚实基线），英文合成组 38.0%（仅规则触发验证用途，混在一起平均就成了循环论证）。本次未改动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置，分组只是对同一批评测结果的后处理聚合。
+
 ## 后续升级路线图
 
 | 模块 | 当前状态 | 下一步升级方向 |
@@ -90,7 +94,7 @@ Page 3 现在采用纯文本方式对比显示 Original Prompt 和 Optimized Pro
 | Structured Prompt Compressor | Future / Advanced Rule | 未来评估是否作为高级可选规则，用于压缩结构化 prompt 的 section heading 和模板套话 |
 | Optional visual diff redesign | Page 3 当前纯文本最终对比 | 未来可重新设计更稳定的 quote-aware diff |
 | OpenAI client / Quality Check stability | v1.7.0 已完成统一调用层 | 后续可继续做 Quality Check evaluation refinement |
-| Benchmark harness / Page 5 | v1.8.0 已完成离线 harness 与只读 Page 5 | 扩大 benchmark 中文样本；用 benchmark 验证后续每一条中文规则改动 |
-| 中英双语支持（当前最高优先级） | v1.8.1 已迈出第一步：`ChineseFillerRemovalRule` 上线，benchmark 16 条真实中文 prompt 平均压缩率从 0.0% 提升到 3.6%（3/16 触发，触发时平均省 5 token，单条最高 32.1%） | 继续新建独立中文规则类（中文 Semantic Compressor、中文 Sentence 切分器把 `.?!` 扩展为 `。？！` 等），扩大 benchmark 中文样本集，把中文压缩率继续顶起来 |
+| Benchmark harness / Page 5 | v1.8.0 已完成离线 harness 与只读 Page 5；v1.8.3 升级为按语言分组（real-zh / stress-en，预留 real-en），harness 输出 `groups` 结构，Page 5 分组展示且英文合成组强制标注"合成样本，不代表真实场景表现" | 扩大 benchmark 中文样本；用 benchmark 验证后续每一条中文规则改动 |
+| 中英双语支持（当前最高优先级） | v1.8.1 已迈出第一步：`ChineseFillerRemovalRule` 上线，benchmark 16 条真实中文 prompt 平均压缩率从 0.0% 提升到 3.6%（3/16 触发，触发时平均省 5 token，单条最高 32.1%）；v1.8.3 起 benchmark 按语言分组，中文真实组 3.6% 作为诚实基线单独追踪，与英文合成组（38.0%，仅触发验证）严格分开 | 继续新建独立中文规则类（中文 Semantic Compressor、中文 Sentence 切分器把 `.?!` 扩展为 `。？！` 等），扩大 benchmark 中文样本集，把中文压缩率继续顶起来 |
 
 Structured Prompt Compressor 不属于普通自然语言 prompt 的默认优化流程，后续作为 advanced rule 单独评估。

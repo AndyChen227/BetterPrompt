@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.8.1
+# BetterPrompt 功能清单 v1.8.3
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -26,6 +26,8 @@ v1.7.0 是 backend architecture / stability 更新，不新增用户侧页面或
 v1.8.0 新增离线评测能力和只读 Page 5 Benchmark。评测 harness 通过 `@SpringBootTest + @Tag("benchmark")` autowire 真实 `RuleEngine`，把优化器当黑盒批量跑 `benchmark/dataset/prompts.json`，产出 `benchmark-results.json` 与 `benchmark-report.md`。Page 5 只读展示 overall / byRule / perPrompt 三层结果，负压缩率标红。本版本零侵入：未改动任何 rule / engine / optimizer / model 代码，只新增 test 代码与前端 static 文件。评测同时暴露了现有规则库对真实中文 prompt 无效的问题（详见"十一、Benchmark 评测能力与关键发现"）。
 
 v1.8.1 新增第一条中文规则 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有英文规则类。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op，不干扰英文链路；含中文时按 aggressiveness 三档累积清理独立客套 / 句首礼貌前缀 / 礼貌包裹壳，并设"绝对不删清单"避开含语义/指令意图的表达。共享 `ProtectedTextProcessor` 保护 code / inline code / quoted text。benchmark 16 条真实中文 prompt 平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**（3/16 触发，触发时平均省 5 token，单条最高 32.1%）。详见"2.2 ChineseFillerRemovalRule"与"十一、Benchmark 评测能力与关键发现"。
+
+v1.8.3 将评测体系升级为"按语言分组"。数据集扩展为 16 条 `real-zh` 真实中文 prompt + 4 条 `stress-en` 英文合成压力样本，按 `source` 语言后缀映射分组（`real-zh → zh`、`stress-en → en`，预留将来的 `real-en`）；`BenchmarkHarness` 输出升级为 `groups` 结构（每组独立 overall / byRule / perPrompt），全量合计单独放 `totalOverall`，`benchmark-report.md` 同步分组；Page 5 升级为分组展示，每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组强制标注"合成样本，用于验证规则触发，不代表真实场景表现"，明细表默认按压缩率降序、零变化行弱化、负值标红、默认折叠，并兼容旧版非分组 JSON 降级为单组渲染。方法论上真实数据与合成压力样本严格分开统计、展示、解读——真实组回答"优化器在真实输入上是否有效"，合成组只回答"规则触发行为是否正确"，两组数字绝不混合。本次未改动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。详见"十一、Benchmark 评测能力与关键发现"的 11.7 章节。
 
 ---
 
@@ -1877,6 +1879,35 @@ optimizationScore = (efficiencyAfter - efficiencyBefore) / efficiencyBefore × 1
 - 评估中文版 Semantic Compressor（词表：类似 `一直以来` → `一直`、`根据以上所述` → `据此` 等等价压缩短语）。
 - 评估中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`），让 `DuplicateSentenceRemoverRule`、`SentenceBudgetRule` 也能识别中文句子。
 - 每加一条中文规则，用 benchmark 单独验证它把哪些样本的压缩率从多少顶到多少，避免"规则堆一起总体好像涨了"这种糊涂账。
+
+### 11.7 v1.8.3 更新：按语言分组的评测体系
+
+**数据集扩展（`benchmark/dataset/prompts.json`）：**
+- 保留原 16 条 `real-zh` 真实中文 prompt 不动，追加 4 条 `stress-en` 英文合成压力样本：一条客套多的（filler）、一条全大写的（case）、一条重复句的（duplicate sentence）、一条重复格式要求的（output format dedup）。
+- 通过 `source` 字段区分样本来源。分组按 `source` 语言后缀映射：`real-zh → zh`、`stress-en → en`，将来的 `real-en` 真实英文组会自然并入 `en`。
+
+**Harness 分组聚合（`BenchmarkHarness.java`）：**
+- 新增 `aggregateGroups` + `groupIdFor` / `labelFor` + `GroupResult` record，对同一批 per-prompt 结果按语言分组后，在每组内部复用原有的 `aggregateOverall` / `aggregateByRule`。
+- `benchmark-results.json` 从"单层 overall / byRule / perPrompt"升级为分组结构：
+  - `groups`：数组，每个元素含 `groupId`（zh / en）、`label`、`sampleCount`、`overall`、`byRule`、`perPrompt`；组内三层字段结构与旧版完全一致，只是作用范围收窄到该组。
+  - `totalOverall`：全量合计，单独字段，不与分组混淆。
+- `benchmark-report.md` 同步按组各出一节（每组一张 overall 总表 + 一张规则贡献表），末尾附 "Total (all groups)" 一节。
+- 零侵入：未改动任何 rule / engine / optimizer / model，也未改 `DefaultRuleConfigs.frontendDefaults()` 的规则配置内容——分组是对同一批评测结果的后处理聚合，不影响 16 条规则的执行与统计。
+
+**Page 5 分组展示（`index.html` / `app.js` / `style.css`）：**
+- 把原固定的单套统计卡 / 图 / 表替换为 JS 按 `groups` 渲染的 `#bmGroups` 容器；每组一个板块，含独立三张统计卡、独立 canvas 规则贡献图（`bmChart-{groupId}`，id 唯一、resize 各自独立重绘）、可折叠 per-prompt 明细表。
+- 英文合成组标题旁强制显示显著说明："合成样本，用于验证规则触发，不代表真实场景表现"。
+- per-prompt 明细表呈现优化（两组通用）：默认按 `compressionRate` 降序（有变化的行排前面）；`compressionRate == 0` 的行整行弱化为浅灰文字；负值保留红色警示；表格默认收起、点击标题展开 / 收起，减少页面长度。
+- 兼容降级：`normalizeBenchmarkGroups` 检测到旧的非分组 JSON（根层直接是 overall / byRule / perPrompt）时，包成单个匿名组渲染，不报错、不白屏；空 / 异常数据仍走 "尚无评测结果" 提示。
+
+**方法论（本次最该强调的）：**
+- 真实数据（real-zh）与合成压力样本（stress-en）严格分开统计、分开展示、分开解读。真实组回答"优化器在真实输入上是否有效"；合成组只回答"规则触发行为是否正确"，是给规则做的触发级健全性验证，不是真实场景表现。
+- 两组数字绝不混合报告；合成组在 UI 上强制标注，避免虚高数字误导。
+- 当前分组结果：中文真实组 **3.6%**（诚实基线），英文合成组 **38.0%**（仅验证用途）。38.0% 只说明这 4 条压力样本确实把对应规则打着了，不能被读成"优化器有 38% 的效果"；混在一起平均就是循环论证（用"我构造了能触发规则的输入"去证明"优化器有效"）。
+
+**改动范围：**
+- 只改动 `benchmark/dataset/prompts.json`、`src/test/.../benchmark/BenchmarkHarness.java`、前端 `index.html` / `app.js` / `style.css`。
+- 未改动任何 optimizer 规则类、`RuleEngine`、model 类，以及 `DefaultRuleConfigs` 的规则配置内容。
 
 ---
 

@@ -1329,82 +1329,180 @@ async function loadBenchmark() {
   }
 }
 
+// 归一化后的分组缓存,供 resize 时逐组重绘 canvas 使用
+let benchmarkGroups = null;
+
 function showBenchmarkEmpty(msg) {
   $('bmStatus').innerHTML = `<div class="bm-empty">${escHtml(msg)}</div>`;
-  $('bmStatsBar').style.display  = 'none';
-  $('bmChartWrap').style.display = 'none';
-  $('bmTableWrap').style.display = 'none';
+  benchmarkGroups = null;
+  const container = $('bmGroups');
+  if (container) { container.innerHTML = ''; container.style.display = 'none'; }
+}
+
+// 把 fetch 到的 JSON 统一转成 groups 数组,屏蔽新旧结构差异:
+//  - 新结构 { groups:[...] } 直接使用;
+//  - 旧的非分组结构 { overall, byRule, perPrompt } 包成单组降级渲染,不报错不白屏。
+function normalizeBenchmarkGroups(data) {
+  const wrap = g => ({
+    groupId:     g.groupId || 'group',
+    label:       g.label   || '评测结果',
+    sampleCount: g.sampleCount != null ? g.sampleCount
+                 : (g.overall && g.overall.sampleCount != null ? g.overall.sampleCount
+                    : (g.perPrompt ? g.perPrompt.length : 0)),
+    overall:     g.overall   || {},
+    byRule:      g.byRule    || [],
+    perPrompt:   g.perPrompt || [],
+  });
+
+  if (data && Array.isArray(data.groups) && data.groups.length > 0) {
+    return data.groups.map(wrap);
+  }
+  // 旧结构降级:整份数据当成一个匿名分组
+  if (data && (data.overall || data.perPrompt || data.byRule)) {
+    return [wrap(data)];
+  }
+  return [];
 }
 
 function renderBenchmark(data) {
-  const overall     = data.overall     || {};
-  const byRule      = data.byRule      || [];
-  const perPrompt   = data.perPrompt   || [];
-  const sampleCount = data.sampleCount != null ? data.sampleCount : (overall.sampleCount || 0);
+  const groups = normalizeBenchmarkGroups(data);
+  benchmarkGroups = groups;
 
-  // 顶部三张大数字卡:平均压缩率 / 总节省 tokens / 样本数
-  const avgRate = overall.avgCompressionRate != null ? overall.avgCompressionRate : 0;
-  const totalSaved = overall.totalTokensSaved != null ? overall.totalTokensSaved : 0;
-  const avgRateCls = avgRate < 0 ? 'red' : 'green';
+  const container = $('bmGroups');
+  if (!container) return;
 
-  $('bmStatsBar').innerHTML = `
-    <div class="stat-card">
-      <div class="stat-num ${avgRateCls}">${Number(avgRate).toFixed(1)}%</div>
-      <div class="stat-lbl">Avg Compression Rate</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-num green">${totalSaved}</div>
-      <div class="stat-lbl">Total Tokens Saved</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-num blue">${sampleCount}</div>
-      <div class="stat-lbl">Sample Count</div>
-    </div>
+  if (groups.length === 0) {
+    showBenchmarkEmpty('尚无评测结果,请先运行 benchmark。');
+    return;
+  }
+
+  container.style.display = 'block';
+  container.innerHTML = groups.map(buildGroupSectionHTML).join('');
+
+  // DOM 就绪后再逐组绘图 + 绑定明细表折叠(canvas / 表格 id 按 groupId 唯一)
+  groups.forEach(drawGroupChart);
+  container.querySelectorAll('.bm-table-toggle').forEach(btn => {
+    btn.addEventListener('click', () => toggleBmTable(btn));
+  });
+}
+
+// 单个分组板块:标题(英文组附合成样本说明)+ 三张统计卡 + 贡献图 + 可折叠明细表
+function buildGroupSectionHTML(g) {
+  const avgRate     = g.overall.avgCompressionRate != null ? g.overall.avgCompressionRate : 0;
+  const totalSaved  = g.overall.totalTokensSaved   != null ? g.overall.totalTokensSaved   : 0;
+  const sampleCount = g.sampleCount != null ? g.sampleCount : 0;
+  const avgRateCls  = avgRate < 0 ? 'red' : 'green';
+
+  // 英文合成组必须加显著说明,提醒该组是压力样本而非真实场景表现
+  const syntheticNote = g.groupId === 'en'
+    ? `<span class="bm-synthetic-note">合成样本,用于验证规则触发,不代表真实场景表现</span>`
+    : '';
+
+  const tableId = `bmTable-${g.groupId}`;
+
+  return `
+    <section class="bm-group">
+      <div class="bm-group-head">
+        <h2 class="section-title">${escHtml(g.label)}</h2>
+        ${syntheticNote}
+      </div>
+
+      <div class="stats-bar cols-3">
+        <div class="stat-card">
+          <div class="stat-num ${avgRateCls}">${Number(avgRate).toFixed(1)}%</div>
+          <div class="stat-lbl">Avg Compression Rate</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num green">${totalSaved}</div>
+          <div class="stat-lbl">Total Tokens Saved</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num blue">${sampleCount}</div>
+          <div class="stat-lbl">Sample Count</div>
+        </div>
+      </div>
+
+      <div class="applied-section">
+        <div class="applied-title">Token Savings by Rule</div>
+        <div class="card chart-card">
+          <canvas id="bmChart-${g.groupId}"></canvas>
+        </div>
+      </div>
+
+      <div class="applied-section">
+        <button class="bm-table-toggle" data-target="${tableId}" aria-expanded="false">
+          <span class="bm-toggle-caret">▶</span>
+          <span>Per-Prompt Details (${sampleCount})</span>
+        </button>
+        <div class="card bm-table-wrap" id="${tableId}" style="display:none;">
+          <table class="bm-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th class="bm-num">Original Tokens</th>
+                <th class="bm-num">Final Tokens</th>
+                <th class="bm-num">Tokens Saved</th>
+                <th class="bm-num">Compression Rate</th>
+              </tr>
+            </thead>
+            <tbody>${buildPerPromptRows(g.perPrompt)}</tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   `;
-  $('bmStatsBar').style.display = 'grid';
+}
 
-  // 按贡献降序排序,复用 Page 3 的 drawChart(接收 { ruleName: value } 对象)
-  const sorted = [...byRule].sort((a, b) =>
-    (b.totalTokensSaved || 0) - (a.totalTokensSaved || 0)
+// 明细表行:默认按 compressionRate 降序(有变化的排前面);0 值整行弱化;负值标红
+function buildPerPromptRows(perPrompt) {
+  const rows = [...(perPrompt || [])].sort((a, b) =>
+    (b.compressionRate || 0) - (a.compressionRate || 0)
   );
-  const chartObj = {};
-  sorted.forEach(r => { chartObj[r.ruleName] = r.totalTokensSaved || 0; });
-  $('bmChartWrap').style.display = 'block';
-  drawChart('bmChartCanvas', chartObj);
-
-  // Per-prompt 明细表:负压缩率行用醒目警示色
-  const rows = perPrompt.map(p => {
-    const rate = p.compressionRate != null ? p.compressionRate : 0;
-    const warnCls = rate < 0 ? 'bm-warn' : '';
+  const html = rows.map(p => {
+    const rate    = p.compressionRate != null ? p.compressionRate : 0;
+    const rowCls  = rate === 0 ? 'bm-row-zero' : '';
+    const rateCls = rate < 0 ? 'bm-warn' : '';
     return `
-      <tr>
+      <tr class="${rowCls}">
         <td>${escHtml(p.id || '')}</td>
         <td class="bm-num">${p.originalTokens != null ? p.originalTokens : 0}</td>
         <td class="bm-num">${p.finalTokens    != null ? p.finalTokens    : 0}</td>
         <td class="bm-num">${p.tokensSaved    != null ? p.tokensSaved    : 0}</td>
-        <td class="bm-num ${warnCls}">${Number(rate).toFixed(1)}%</td>
+        <td class="bm-num ${rateCls}">${Number(rate).toFixed(1)}%</td>
       </tr>
     `;
   }).join('');
-  $('bmTableBody').innerHTML = rows || `
-    <tr><td colspan="5" class="bm-empty">无 per-prompt 数据。</td></tr>
-  `;
-  $('bmTableWrap').style.display = 'block';
+  return html || `<tr><td colspan="5" class="bm-empty">无 per-prompt 数据。</td></tr>`;
 }
 
-// 窗口尺寸变化时重绘 Benchmark 页的 canvas(与 Page 3 逻辑一致)。
-// 独立的 timer 变量,避免与上方 Page 3 的 resize 防抖互相取消。
+// 用该组 byRule 数据画贡献条形图(复用 Page 3 的 drawChart,canvas id 按 groupId 唯一)
+function drawGroupChart(g) {
+  const sorted = [...(g.byRule || [])].sort((a, b) =>
+    (b.totalTokensSaved || 0) - (a.totalTokensSaved || 0)
+  );
+  const chartObj = {};
+  sorted.forEach(r => { chartObj[r.ruleName] = r.totalTokensSaved || 0; });
+  drawChart(`bmChart-${g.groupId}`, chartObj);
+}
+
+// 折叠 / 展开单个分组的明细表(默认收起)
+function toggleBmTable(btn) {
+  const target = $(btn.dataset.target);
+  if (!target) return;
+  const open = target.style.display !== 'none';
+  target.style.display = open ? 'none' : 'block';
+  btn.setAttribute('aria-expanded', String(!open));
+  btn.classList.toggle('open', !open);
+}
+
+// 窗口尺寸变化时重绘 Benchmark 页每个分组的 canvas。
+// 独立 timer,避免与 Page 3 的 resize 防抖互相取消。
 let bmResizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(bmResizeTimer);
   bmResizeTimer = setTimeout(() => {
-    if (state.currentPage === 5 && benchmarkData && benchmarkData.byRule) {
-      const sorted = [...benchmarkData.byRule].sort((a, b) =>
-        (b.totalTokensSaved || 0) - (a.totalTokensSaved || 0)
-      );
-      const chartObj = {};
-      sorted.forEach(r => { chartObj[r.ruleName] = r.totalTokensSaved || 0; });
-      drawChart('bmChartCanvas', chartObj);
+    if (state.currentPage === 5 && benchmarkGroups) {
+      benchmarkGroups.forEach(drawGroupChart);
     }
   }, 150);
 });

@@ -14,7 +14,7 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.8.1
+- 当前版本：v1.8.3
 - 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark，以及 v1.8.1 双语支持第一步 ChineseFillerRemovalRule。
 - 已完成模块数：16/16（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector + Chinese Filler Removal）
 - 默认启用规则数：前端默认 14/16 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
@@ -25,6 +25,7 @@
 - v1.8.0 关键发现：4 条英文压力样本平均压缩率约 22.1%；16 条真实中文 prompt 平均压缩率 0.0%、总节省 0 token、15 条规则全部 triggeredCount=0。原因是现有规则库英文中心：filler / semantic / format 词表是英文、句子切分用 `.?!` 而中文用 `。？！`、多处分词依赖 `split("\\s+")` 而中文无空格。结论：优化器在为它设计的英文输入上有效，对真实中文输入几乎不工作。
 - 新方向：项目定位从"英文 prompt 优化器"正式扩展为"中英双语 prompt 优化器"；多语言支持从路线图低优先级项提升为当前最高优先级；实施策略为新建独立中文规则类（不改造现有英文规则类），保持单一职责和"加规则只动 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal，用它把中文压缩率从 0 顶起来作为验证。
 - v1.8.1 双语能力第一步已落地：新增 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有规则。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op；按 aggressiveness 三档累积清理（LOW=独立客套/开场/结尾谢意；MID=+句首礼貌前缀；HIGH=+礼貌壳拆解）；设"绝对不删清单"避开含语义/指令意图的表达（我不会、不要给我答案、我学的是java、提示我一下 等）。16 条真实中文 prompt 平均压缩率从 0.0% 提升到 **3.6%**，Chinese Filler Removal 在 3/16 条上触发、触发时平均省 5 token、单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（对比 v1.8.0 英文压力样本的 22.1%），说明真实中文本身比英文简洁、客套少，中文优化天花板天然低于英文。
+- v1.8.3 benchmark 按语言分组升级：数据集扩展为 16 条 real-zh + 4 条 stress-en，按 source 前缀映射分组（real-zh→zh、stress-en→en，预留将来的 real-en 真实英文组）；`BenchmarkHarness` 升级为分组聚合，输出 `groups` 结构（每组独立 overall / byRule / perPrompt）并把全量合计单独放 `totalOverall`，报告同步分组输出；Page 5 升级为分组展示——每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组强制标注"合成样本，用于验证规则触发，不代表真实场景表现"，明细表默认按压缩率降序、零变化行弱化、负值保留红色警示、默认折叠；兼容旧版非分组 JSON 结构降级为单组渲染。当前分组结果：中文真实组 3.6%（诚实基线），英文合成组 38.0%（仅验证用途）。真实数据与合成压力样本严格分开统计、展示、解读，两组数字绝不混合报告。本次只改 `prompts.json` / `BenchmarkHarness.java` / 前端三件套，未动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。
 - 下一步：扩大 benchmark 中文样本集；评估中文版 Semantic Compressor / 中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
 
 ---
@@ -600,6 +601,55 @@
 
 ---
 
+### ✅ v1.8.2 — UI 视觉重塑：统一设计系统 + 宽屏与布局修复（2026/7/8）
+
+产出：
+- 建立统一设计系统，全部落在 `style.css` 顶部的 `:root` CSS 变量层，全站统一引用，不再散落硬编码色值：
+  - 配色收敛：单一主色 `--color-primary`（#2563eb），5 档灰阶（近黑标题 / 中灰正文 / 浅灰辅助 / 极浅灰边框 / 页面背景灰），外加双语义色 `--color-success`（绿）/ `--color-danger`（红）各配一个弱底色；退役橙色 / 多种深浅蓝 / 彩色竖条，`--warning*` 别名折叠到 danger。
+  - 8px 间距体系：卡片间距、内 padding、区块间距统一走 8 的倍数。
+  - 统一圆角与阴影：`--radius`（10px）/`--radius-sm`（6px）+ 单一极淡卡片阴影 `--shadow-sm`，所有卡片 / 按钮 / 输入框共用。
+  - 四档字体层级：页面标题 24/700 近黑、卡片与区块标题 15-16/600、正文 14/400 中灰、辅助标签 12-13 浅灰，统计大数字 32/700。
+- 全局最大宽度修复：主内容容器加 `--content-max` 1280px 并水平居中，修掉宽屏下 Page 1 内容拉满 2000px+、卡片变扁长条的问题；Page 2-5 单列容器同样居中收敛。
+- Page 1 左栏 sticky 修复：左栏（Prompt Generator + 输入框 + Optimize）改为 `position: sticky` + `align-self: flex-start`，右侧 16 条规则滚动时左栏保持可见，修复左右栏高度不匹配；窄屏（≤960px）媒体查询下取消 sticky、改为单列堆叠。
+- 逐页收敛：规则卡片统一白底 / 圆角 / 边框 / 淡阴影，移除 Level 1/2 彩色竖条改为小号灰色大写分组标签，档位按钮选中态用主色、未选中白底灰边，禁用规则整卡降透明度；Page 2 步骤状态改用编号圆点 + 灰阶、before/after 保留极低饱和红绿语义底、changes 橙色箭头改中性灰；Page 3/5 统计卡按"大数字 + 小浅灰标签"重排、表格表头小号大写浅灰 + 行 hover 极浅灰、Page 5 负压缩率保留红色警示；Page 4 统一到新变量体系，评分 / 进度条绿红语义保留；导航栏白底 + 底部 1px 分隔线，当前页主色、已完成灰色勾、未到浅灰。
+
+零改动范围界定：
+- 本次只改动 `src/main/resources/static/style.css` 一个文件。
+- `index.html`（DOM 结构与全部 class 名）、`app.js`（逻辑与内联样式依赖）、任何 Java 代码均一行未动；纯样式值改造，零功能风险。
+- 保留全部现有 class 名，`app.js` 中引用的状态类（`.disabled`/`.tier-btn.active`/`.stat-num.blue|green|red`/`.token-pill.*`/`.rule-chip.*`/`.score-*`/`.dim-fill-*`/`.qc-efficiency.*`/`.verdict-*`/`.step-num.*` 等）与 `var(--text-muted)` 变量名均保留可用。
+
+已知残留：
+- `drawChart` 的 canvas 柱状图配色（柱主色 `#1a73e8`、底槽 `#f1f3f4`）硬编码在 `app.js` 内，本次纯 CSS 改造不触碰；与新主色 `#2563eb` 存在轻微色差，属可接受范围，后续如需完全对齐需单独动 `app.js`。
+
+状态：
+- v1.8.2 UI 视觉重塑完成；建立统一设计系统并修复宽屏拉伸与 Page 1 左右栏高度不匹配。
+- 本版本不新增用户侧功能、不改任何后端 / 前端逻辑，可即时回滚（单文件 revert）。
+
+---
+
+### ✅ v1.8.3 — benchmark 按语言分组：真实数据与合成压力样本隔离统计（2026/7/8）
+
+产出：
+- 数据集扩展（`benchmark/dataset/prompts.json`）：保留原 16 条 `real-zh` 真实中文 prompt，追加 4 条 `stress-en` 英文合成压力样本（一条客套多、一条全大写、一条重复句、一条重复格式要求），通过 `source` 字段区分。分组按 `source` 语言后缀映射：`real-zh → zh`、`stress-en → en`，预留将来的 `real-en` 真实英文组自然并入 `en`。
+- Harness 分组聚合（`BenchmarkHarness.java`）：新增 `aggregateGroups` + `groupIdFor` / `labelFor` + `GroupResult` record；JSON 输出从"单层 overall / byRule / perPrompt"升级为 `groups` 数组（每组独立 `groupId` / `label` / `sampleCount` / `overall` / `byRule` / `perPrompt`，组内字段结构与旧版完全一致），全量合计单独放 `totalOverall` 字段不与分组混淆；`benchmark-report.md` 同步按组各出一节，末尾附全量合计。未改动任何 rule / engine / model，也未改 `DefaultRuleConfigs` 的规则配置内容——分组只是对同一批 per-prompt 结果的后处理聚合。
+- Page 5 分组展示（`index.html` / `app.js` / `style.css`）：把原来固定的单套统计卡 / 图 / 表替换为 JS 按 `groups` 渲染的 `#bmGroups` 容器，每组一个板块，含独立统计卡、独立 canvas 规则贡献图（`bmChart-{groupId}`，id 唯一、resize 各自重绘）、可折叠 per-prompt 明细表。英文合成组标题旁强制显示显著说明"合成样本，用于验证规则触发，不代表真实场景表现"。明细表呈现优化（两组通用）：默认按 `compressionRate` 降序（有变化的排前面）、`compressionRate == 0` 的行整行弱化为浅灰、负值保留红色警示、表格默认折叠点击标题展开。
+- 兼容降级：`normalizeBenchmarkGroups` 检测到旧的非分组 JSON（根层直接是 overall / byRule / perPrompt）时，包成单个匿名组渲染，不报错、不白屏；空 / 异常数据仍走"尚无评测结果"提示。
+
+方法论（本次最该强调的）：
+- 真实数据（real-zh）与合成压力样本（stress-en）严格分开统计、分开展示、分开解读。真实组回答"优化器在真实输入上是否有效"；合成组只回答"规则触发行为是否正确"，是给规则做的单元级健全性验证，不是真实场景表现。
+- 两组数字绝不混合报告；合成组在 UI 上强制标注，避免虚高数字误导。
+- 当前分组结果：中文真实组 **3.6%**（诚实基线），英文合成组 **38.0%**（仅验证用途）。38.0% 只说明这 4 条压力样本确实把对应规则打着了，不能被读成"优化器有 38% 的效果"。
+
+零改动范围界定：
+- 只改动 `benchmark/dataset/prompts.json`、`src/test/.../benchmark/BenchmarkHarness.java`、前端 `index.html` / `app.js` / `style.css`。
+- 未改动任何 optimizer 规则类、`RuleEngine`、model 类，也未改 `DefaultRuleConfigs.frontendDefaults()` 的规则配置内容；16 条规则的执行与统计与分组前完全一致。
+
+状态：
+- v1.8.3 评测体系按语言分组升级完成；真实 vs 合成隔离成为评测可信度的前提。
+- 本版本不新增用户侧规则，只增强既有 Benchmark 模块的聚合与展示口径。
+
+---
+
 ## 后续升级候选池
 
 - Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
@@ -655,6 +705,8 @@
 | 2026/7/1 | 中文支持用独立规则类而非改造现有英文规则类 | 保持每条规则的单一职责："英文 filler" 和 "中文 filler" 在词表、句子切分、分词方式上完全不同，塞进同一个类只会让规则变成大杂烩，测试与维护成本非线性上升。独立类还保留了"加规则只改 `RuleRegistryConfig`"的架构约束：新增中文规则不动任何现有 Java 文件、不动任何前端逻辑，风险最低。 |
 | 2026/7/8 | 实施验证：v1.8.1 落地时确认继续走"独立中文规则类"路径，不改造英文 `FillerRemovalRule` | 与 2026/7/1 定下的策略一致，落地时再次评估过合并方案，仍然否掉。首版实测表明该路径改动极小：`ChineseFillerRemovalRule.java` 是全新文件，`RuleEngine`、`RuleConfig`、`StepResult` 和任何现有规则（含英文 `FillerRemovalRule`）均一行未动，只加三点同步（见下一条）。这条 v1.8.1 里的"证据式确认"让后续中文规则（Semantic Compressor / Sentence 切分器等）可以放心沿用相同模式。 |
 | 2026/7/8 | 新增规则的默认配置必须做"三点同步"：`RuleRegistryConfig` + 前端 `state.rules` + benchmark `DefaultRuleConfigs` | 首跑 benchmark 发现 Chinese Filler Removal `triggeredCount = 0`，一度怀疑规则失效；排查发现只同步了 `RuleRegistryConfig` 和前端 `state.rules`，漏了 `src/test/.../benchmark/DefaultRuleConfigs.frontendDefaults()`。RuleEngine 把配置缺失的规则当 `enabled=false` 直接标 skipped，benchmark 报告因此显示 0.0%。补齐后 3/16 触发、avg 3.6%。以后新增规则一律按"三点同步"清单核对，缺任意一点评测数据都是错的。 |
+| 2026/7/8 | v1.8.2 UI 视觉重塑限定为纯 CSS，只改 `style.css`，不动 `index.html`/`app.js`/Java | 视觉层与结构 / 逻辑解耦：所有现有 class 名保持不变，只改样式值，因此零功能风险——不碰 DOM 就不会影响 `app.js` 的选择器与事件绑定，不碰 Java 就不影响任何优化逻辑与 API。单文件改动还意味着可即时回滚（一次 `git revert`/`checkout` 即还原全部视觉），把一次较大范围的重设计压到最低风险等级。canvas 图表配色因硬编码在 `app.js` 内，本次刻意不触碰，避免为了纯视觉对齐而引入逻辑文件的改动风险。 |
+| 2026/7/8 | v1.8.3 benchmark 真实数据与合成压力样本必须分组隔离，绝不混合报告 | 混合报告会造成循环论证式的虚高指标：合成压力样本是"故意造来触发规则"的，把它和真实数据合在一起平均，等于用"我构造了能被规则命中的输入"去证明"优化器有效"，是自证。分组后各组只回答自己该回答的问题——真实组（real-zh，3.6%）回答"优化器在真实输入上是否有效"，合成组（stress-en，38.0%）只回答"规则触发行为是否正确"，且在 UI 上强制标注"不代表真实场景表现"。分组是评测可信度的前提：只有把两类样本拆开，3.6% 才是能对外讲的诚实基线，38.0% 才不会被误读成优化器的真实效果。按 `source` 前缀映射分组还预留了将来加入 `real-en` 真实英文组的位置，届时"真实英文"与"合成英文"仍能自然区分。 |
 ---
 
 ## 风险与阻塞

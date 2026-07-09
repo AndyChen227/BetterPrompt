@@ -78,5 +78,25 @@
     "id": "real-zh-016",
     "source": "real-zh",
     "prompt": "我怎么知道什么时候用green，什么时候用divergence，什么时候用stokes"
+  },
+  {
+    "id": "stress-en-001",
+    "source": "stress-en",
+    "prompt": "Hello! I was wondering if you could basically explain recursion to me. I hope this helps. Thanks in advance!"
+  },
+  {
+    "id": "stress-en-002",
+    "source": "stress-en",
+    "prompt": "PLEASE EXPLAIN HOW ARRAYS WORK. GIVE ONE EXAMPLE."
+  },
+  {
+    "id": "stress-en-003",
+    "source": "stress-en",
+    "prompt": "Explain arrays. Explain arrays. Give one example."
+  },
+  {
+    "id": "stress-en-004",
+    "source": "stress-en",
+    "prompt": "Explain recursion. Please use bullet points. Answer as a list. Give me bullet points."
   }
 ]

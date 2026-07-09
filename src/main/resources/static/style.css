@@ -1279,6 +1279,58 @@ a { color: inherit; text-decoration: none; }
 ═══════════════════════════════════════════════════════════ */
 .stats-bar.cols-3 { grid-template-columns: repeat(3, 1fr); }
 
+/* Grouped sections (中文真实 / 英文合成) */
+.bm-group { margin-top: 32px; }
+.bm-group:first-child { margin-top: 8px; }
+.bm-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+/* 英文合成组的显著说明:用现有 danger 语义色系,不引入新颜色 */
+.bm-synthetic-note {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-danger);
+  background: var(--color-danger-weak);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  line-height: 1.4;
+}
+.bm-group .stats-bar { margin-top: 16px; }
+
+/* Per-prompt 明细表折叠开关 */
+.bm-table-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+  cursor: pointer;
+}
+.bm-table-toggle:hover { color: var(--color-primary); }
+.bm-toggle-caret {
+  display: inline-block;
+  font-size: 10px;
+  color: var(--color-text-muted);
+  transition: transform 0.15s ease;
+}
+.bm-table-toggle.open .bm-toggle-caret { transform: rotate(90deg); }
+
+/* 表格外层卡片:窄屏允许横向滚动,不撑破页面 */
+.bm-table-wrap { overflow-x: auto; }
+
 .bm-table {
   width: 100%;
   border-collapse: collapse;
@@ -1310,6 +1362,10 @@ a { color: inherit; text-decoration: none; }
   color: var(--color-danger);
   font-weight: 700;
 }
+
+/* compressionRate 为 0 的行整行弱化(浅灰),把有变化的行视觉上顶到前面 */
+.bm-table tbody tr.bm-row-zero td { color: var(--color-text-muted); }
+.bm-table tbody tr.bm-row-zero:hover td { background: var(--color-bg); }
 
 .bm-empty {
   text-align: center;

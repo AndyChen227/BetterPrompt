@@ -82,6 +82,7 @@ This project models the optimization process as a **configurable pipeline of dis
 - Bottom section is a per-prompt table listing `id`, original tokens, final tokens, tokens saved, and compression rate; rows with `compressionRate < 0` are highlighted in the shared danger colour
 - Data is fetched from the static file `/benchmark-results.json`; when the file is missing the page shows a friendly "尚无评测结果，请先运行 benchmark" message instead of erroring
 - Page 5 is a standalone read-only view — it is always reachable from the top nav and does not require the sequential wizard on Pages 1–4 to be completed
+- As of v1.8.3, results are grouped by language: each group (real-world Chinese `real-zh`, synthetic English stress `stress-en`) renders its own summary cards, per-rule chart, and collapsible per-prompt table. The synthetic English group carries a prominent "合成样本，用于验证规则触发，不代表真实场景表现" label so its numbers are never read as real-world performance. Per-prompt tables default to descending compression rate (changed rows first), de-emphasize zero-change rows in grey, keep negative rates in the danger colour, and are collapsed by default. Old non-grouped JSON still renders as a single group
 
 ### Prompt Generator
 
@@ -998,6 +999,18 @@ The gap between 3.6% (real Chinese) and 22.1% (English stress) is not a bug: rea
 
 Engineering lesson recorded in `DEVLOG.md` (decision log, 2026/7/8): adding a new rule requires a **three-point sync** — `RuleRegistryConfig` + the frontend `state.rules` + the benchmark `DefaultRuleConfigs`. The first benchmark run showed `triggeredCount = 0` for the new Chinese rule because only the first two had been updated; `RuleEngine` treats a rule missing from `DefaultRuleConfigs` as disabled and marks it `skipped`, so the benchmark numbers were misleading until all three were aligned.
 
+### Update (v1.8.3) — language-grouped benchmarking
+
+The benchmark was upgraded to group results by language and to keep real data and synthetic stress samples strictly separate.
+
+- **Dataset.** The dataset now holds 16 real-world Chinese prompts (`source: real-zh`) plus 4 synthetic English stress samples (`source: stress-en`) — one chatty/filler-heavy, one all-uppercase, one duplicate-sentence, one duplicate-format-request. Grouping keys off the `source` language suffix (`real-zh → zh`, `stress-en → en`), leaving room for a future `real-en` real-English group to join `en`.
+- **Harness.** `BenchmarkHarness` now aggregates per language group. `benchmark-results.json` is emitted as a `groups` array — each group carries its own `groupId` / `label` / `sampleCount` / `overall` / `byRule` / `perPrompt` (identical field shapes to the old flat structure) — with the all-samples aggregate kept separately in `totalOverall`, never mixed into the groups. `benchmark-report.md` prints one section per group plus a total section.
+- **Page 5.** Renders one panel per group (summary cards + per-rule chart + collapsible table), as described in the Features section above.
+
+**Methodology (the important part).** Real data and synthetic stress samples are reported separately, on purpose. The real group answers *"is the optimizer effective on real input?"*; the synthetic group only answers *"do the rules fire correctly?"* — it is a sanity check for rule triggering, not a performance claim. The two numbers are never combined, and the synthetic group is labelled as such in the UI so a high figure cannot masquerade as real-world effectiveness. Current grouped result: **real Chinese group 3.6%** (honest baseline) vs **synthetic English group 38.0%** (validation-only). Mixing the two would be circular reasoning — averaging inputs deliberately built to trigger rules into the same number as real prompts would "prove" effectiveness by construction.
+
+Old non-grouped `benchmark-results.json` files still render on Page 5 as a single group, so the frontend degrades gracefully.
+
 ---
 
 ## Roadmap
@@ -1023,6 +1036,8 @@ Engineering lesson recorded in `DEVLOG.md` (decision log, 2026/7/8): adding a ne
 - [x] v1.7.0 — OpenAI Client Refactor + Quality Check Stability: shared `OpenAiChatClient`, Jackson-based OpenAI request/response handling, and `temperature = 0.0` scoring
 - [x] v1.8.0 — Offline benchmark harness (`@SpringBootTest` + `@Tag("benchmark")`) and read-only Page 5 "Benchmark"; zero-invasion (no rule/engine/optimizer/model change); benchmark also surfaced that the current rule library is English-centric (0.0% avg compression on real Chinese prompts) and promoted bilingual support to the top-priority direction
 - [x] v1.8.1 — `ChineseFillerRemovalRule` (Level 1, first bilingual step): removes Chinese social filler in three cumulative tiers (LOW = independent self-deprecation / openers / closings, MID = sentence-initial polite prefixes, HIGH = polite-shell unwrapping); language-gated so pure-English input passes through untouched; shares `ProtectedTextProcessor`; benchmark on 16 real-world Chinese prompts lifted the Chinese-side average compression from 0.0% to 3.6%
+- [x] v1.8.2 — UI visual redesign (pure CSS): unified design-system variables (single accent + grayscale + two semantic colours, 8px spacing, shared radius/shadow, four-tier type scale), global 1280px max-width fix, and Page 1 sticky sidebar; `style.css` only, no `index.html` / `app.js` / Java change
+- [x] v1.8.3 — Language-grouped benchmarking: dataset extended with 4 synthetic English stress samples (`stress-en`) alongside the 16 real Chinese prompts (`real-zh`); `BenchmarkHarness` aggregates per language group into a `groups` structure (each with its own `overall` / `byRule` / `perPrompt`) plus a separate `totalOverall`; Page 5 renders one panel per group with a synthetic-sample warning, sortable/collapsible tables, and graceful fallback for old non-grouped JSON. Real vs synthetic numbers are reported separately (real Chinese 3.6% honest baseline, synthetic English 38.0% validation-only)
 
 Future upgrade candidates:
 
