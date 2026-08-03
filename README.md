@@ -895,7 +895,7 @@ Generate a sample prompt for testing the optimizer.
 | Layer | Technology |
 |-------|-----------|
 | Language | Java 21 |
-| Framework | Spring Boot 3.5 |
+| Framework | Spring Boot 3.5.16 |
 | Build | Maven |
 | Frontend | HTML5, CSS3, JavaScript (no external libraries) |
 | AI API | OpenAI gpt-4o-mini |
@@ -1038,6 +1038,7 @@ Old non-grouped `benchmark-results.json` files still render on Page 5 as a singl
 - [x] v1.8.1 — `ChineseFillerRemovalRule` (Level 1, first bilingual step): removes Chinese social filler in three cumulative tiers (LOW = independent self-deprecation / openers / closings, MID = sentence-initial polite prefixes, HIGH = polite-shell unwrapping); language-gated so pure-English input passes through untouched; shares `ProtectedTextProcessor`; benchmark on 16 real-world Chinese prompts lifted the Chinese-side average compression from 0.0% to 3.6%
 - [x] v1.8.2 — UI visual redesign (pure CSS): unified design-system variables (single accent + grayscale + two semantic colours, 8px spacing, shared radius/shadow, four-tier type scale), global 1280px max-width fix, and Page 1 sticky sidebar; `style.css` only, no `index.html` / `app.js` / Java change
 - [x] v1.8.3 — Language-grouped benchmarking: dataset extended with 4 synthetic English stress samples (`stress-en`) alongside the 16 real Chinese prompts (`real-zh`); `BenchmarkHarness` aggregates per language group into a `groups` structure (each with its own `overall` / `byRule` / `perPrompt`) plus a separate `totalOverall`; Page 5 renders one panel per group with a synthetic-sample warning, sortable/collapsible tables, and graceful fallback for old non-grouped JSON. Real vs synthetic numbers are reported separately (real Chinese 3.6% honest baseline, synthetic English 38.0% validation-only)
+- [x] v1.8.4 — Repository credibility cleanup (no new user-facing feature): removed a stray `tatus` file accidentally committed via a mistyped `git status` redirect; added `* text=auto` to `.gitattributes` to eliminate cross-platform CRLF noise (a fresh clone on Linux/macOS previously showed 8 files / 6914 line changes with zero real content difference); upgraded Spring Boot 3.2.12 → 3.5.16 so `pom.xml` matches the 3.5 already documented in the badge and Tech Stack table (zero code change, all 83 tests passing); added `ChineseFillerRemovalRuleTest` (9 tests) covering the three cumulative tiers, the language gate, the `麻烦(?!你?了)` lookahead boundary, and the do-not-delete list — closing the project's only untested rule and taking the suite from 83 to 92 tests. No rule / engine / model / frontend change
 
 Future upgrade candidates:
 

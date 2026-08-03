@@ -14,7 +14,7 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.8.3
+- 当前版本：v1.8.4
 - 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark，以及 v1.8.1 双语支持第一步 ChineseFillerRemovalRule。
 - 已完成模块数：16/16（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector + Chinese Filler Removal）
 - 默认启用规则数：前端默认 14/16 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
@@ -26,6 +26,7 @@
 - 新方向：项目定位从"英文 prompt 优化器"正式扩展为"中英双语 prompt 优化器"；多语言支持从路线图低优先级项提升为当前最高优先级；实施策略为新建独立中文规则类（不改造现有英文规则类），保持单一职责和"加规则只动 `RuleRegistryConfig`"的架构风格；第一步先做中文版 Filler Removal，用它把中文压缩率从 0 顶起来作为验证。
 - v1.8.1 双语能力第一步已落地：新增 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有规则。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op；按 aggressiveness 三档累积清理（LOW=独立客套/开场/结尾谢意；MID=+句首礼貌前缀；HIGH=+礼貌壳拆解）；设"绝对不删清单"避开含语义/指令意图的表达（我不会、不要给我答案、我学的是java、提示我一下 等）。16 条真实中文 prompt 平均压缩率从 0.0% 提升到 **3.6%**，Chinese Filler Removal 在 3/16 条上触发、触发时平均省 5 token、单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（对比 v1.8.0 英文压力样本的 22.1%），说明真实中文本身比英文简洁、客套少，中文优化天花板天然低于英文。
 - v1.8.3 benchmark 按语言分组升级：数据集扩展为 16 条 real-zh + 4 条 stress-en，按 source 前缀映射分组（real-zh→zh、stress-en→en，预留将来的 real-en 真实英文组）；`BenchmarkHarness` 升级为分组聚合，输出 `groups` 结构（每组独立 overall / byRule / perPrompt）并把全量合计单独放 `totalOverall`，报告同步分组输出；Page 5 升级为分组展示——每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组强制标注"合成样本，用于验证规则触发，不代表真实场景表现"，明细表默认按压缩率降序、零变化行弱化、负值保留红色警示、默认折叠；兼容旧版非分组 JSON 结构降级为单组渲染。当前分组结果：中文真实组 3.6%（诚实基线），英文合成组 38.0%（仅验证用途）。真实数据与合成压力样本严格分开统计、展示、解读，两组数字绝不混合报告。本次只改 `prompts.json` / `BenchmarkHarness.java` / 前端三件套，未动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。
+- v1.8.4 可信度清理：删除根目录误提交的 `tatus` 文件；`.gitattributes` 增加 `* text=auto` 消除跨平台 CRLF 噪音；Spring Boot 3.2.12 升级到 3.5.16，与 README 徽章 / Tech Stack / 简历三处已写的 3.5 对齐；新增 `ChineseFillerRemovalRuleTest`（9 个测试），补上全项目唯一的规则测试空洞，总测试数 83 → 92。本版本不新增任何用户侧功能，规则与业务代码一行未改。
 - 下一步：扩大 benchmark 中文样本集；评估中文版 Semantic Compressor / 中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
 
 ---
@@ -650,6 +651,26 @@
 
 ---
 
+### ✅ v1.8.4 — 仓库可信度清理：误提交文件 / 换行符 / 版本一致性 / 规则测试补齐（2026/8/3）
+
+产出：
+- 删除根目录误提交的 `tatus` 文件：某次 `git status` 命令打错导致的输出重定向产物（40KB / 639 行），自 2026/5/22 起一直躺在仓库根目录。属于纯垃圾文件，无任何代码引用。
+- `.gitattributes` 增加 `* text=auto`：统一换行符处理，消除跨平台 CRLF 噪音。此前在 Linux / Mac 上 clone 会显示 8 个文件被修改、6914 行增删，而实际内容零变化——对第一次打开仓库的人来说，这是"项目没人维护"的强信号。
+- Spring Boot 3.2.12 升级到 3.5.16：修复 `pom.xml` 与 README 徽章 / Tech Stack 表格 / 简历三处均写 3.5 的版本不一致问题。零代码改动，83 个测试全部通过。
+- 新增 `ChineseFillerRemovalRuleTest`（9 个测试）：补上全项目唯一的规则测试空洞——`ChineseFillerRemovalRule` 是 v1.8.1 的核心新规则，此前没有任何单元测试。覆盖 LOW / MID / HIGH 三档累积行为、语言门控（纯英文 no-op）、`麻烦(?!你?了)` 负向前视边界、"绝对不删清单"命中即放弃。规则本身一行未改，测试全部通过，总测试数 83 → 92。
+
+零改动范围界定：
+- 本次只删除一个误提交文件、改 `.gitattributes` 与 `pom.xml` 的 parent version、新增一个测试类。
+- `src/main` 下任何 rule / engine / optimizer / model 一行未动；前端 `index.html` / `app.js` / `style.css` 一行未动；`RuleRegistryConfig` 注册顺序、`DefaultRuleConfigs` 规则配置、benchmark 数据集与产物均未改动。
+- 用户侧行为、API 契约、页面表现与 v1.8.3 完全一致。
+
+状态：
+- v1.8.4 是纯可信度清理版本，不新增任何用户侧功能。
+- 三类"公开仓库减分项"（误提交垃圾文件、换行符噪音、文档与代码版本不一致）已清零，核心新规则也不再是零测试覆盖。
+- 下一步回到中文能力主线：中文 Semantic Compressor、中文 Sentence 切分器（`.?!` 扩展为 `。？！`）、扩大 benchmark 中文样本集。
+
+---
+
 ## 后续升级候选池
 
 - Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
@@ -707,6 +728,7 @@
 | 2026/7/8 | 新增规则的默认配置必须做"三点同步"：`RuleRegistryConfig` + 前端 `state.rules` + benchmark `DefaultRuleConfigs` | 首跑 benchmark 发现 Chinese Filler Removal `triggeredCount = 0`，一度怀疑规则失效；排查发现只同步了 `RuleRegistryConfig` 和前端 `state.rules`，漏了 `src/test/.../benchmark/DefaultRuleConfigs.frontendDefaults()`。RuleEngine 把配置缺失的规则当 `enabled=false` 直接标 skipped，benchmark 报告因此显示 0.0%。补齐后 3/16 触发、avg 3.6%。以后新增规则一律按"三点同步"清单核对，缺任意一点评测数据都是错的。 |
 | 2026/7/8 | v1.8.2 UI 视觉重塑限定为纯 CSS，只改 `style.css`，不动 `index.html`/`app.js`/Java | 视觉层与结构 / 逻辑解耦：所有现有 class 名保持不变，只改样式值，因此零功能风险——不碰 DOM 就不会影响 `app.js` 的选择器与事件绑定，不碰 Java 就不影响任何优化逻辑与 API。单文件改动还意味着可即时回滚（一次 `git revert`/`checkout` 即还原全部视觉），把一次较大范围的重设计压到最低风险等级。canvas 图表配色因硬编码在 `app.js` 内，本次刻意不触碰，避免为了纯视觉对齐而引入逻辑文件的改动风险。 |
 | 2026/7/8 | v1.8.3 benchmark 真实数据与合成压力样本必须分组隔离，绝不混合报告 | 混合报告会造成循环论证式的虚高指标：合成压力样本是"故意造来触发规则"的，把它和真实数据合在一起平均，等于用"我构造了能被规则命中的输入"去证明"优化器有效"，是自证。分组后各组只回答自己该回答的问题——真实组（real-zh，3.6%）回答"优化器在真实输入上是否有效"，合成组（stress-en，38.0%）只回答"规则触发行为是否正确"，且在 UI 上强制标注"不代表真实场景表现"。分组是评测可信度的前提：只有把两类样本拆开，3.6% 才是能对外讲的诚实基线，38.0% 才不会被误读成优化器的真实效果。按 `source` 前缀映射分组还预留了将来加入 `real-en` 真实英文组的位置，届时"真实英文"与"合成英文"仍能自然区分。 |
+| 2026/8/3 | v1.8.4 定位为纯可信度清理版本，且选择升级 Spring Boot 而非回改文档 | 文档与代码版本不一致、核心新规则零测试覆盖，这类问题在公开仓库里比少一条规则更影响可信度：看仓库的人无法验证"少一条中文规则"意味着什么，却能一眼看出 README 写 3.5 而 `pom.xml` 是 3.2，以及新规则没有测试。选择升级而非改文档，是因为项目已有 83 个测试作为回归保障，升级的验证成本低于长期维护文档不一致的成本，且 3.2 已过 OSS 支持期；实测零代码改动、83 个测试全过。先把已有能力的地基夯实，再继续加中文规则。 |
 ---
 
 ## 风险与阻塞
@@ -716,6 +738,7 @@
 | 2026/3/25 | 阻塞 | Claude Code 生成文件路径不在 IntelliJ 项目目录 | ✅ 已解决：在项目目录内启动 Claude Code |
 | 2026/3/31 | 阻塞 | style.css 写入失败（文件被 IntelliJ 锁定） | ✅ 已解决：停止项目运行后重试 |
 | 2026/3/31 | 风险 | Token 计数用空格分词，与真实 BPE 有偏差 | ✅ 已解决：v1.5.0 接入 jtokkit (o200k_base) |
+| 2026/8/3 | 风险 | `ProtectedTextProcessor` 对中文全角引号存在盲区：`isValidClosingQuote` 要求闭引号后为空白 / 字符串结尾 / ASCII 标点，因此中文里常见的 "谢谢"这个词（闭引号后跟汉字）和 "谢谢"。（闭引号后跟全角句号）都不会被识别为受保护区间。对 `ChineseFillerRemovalRule` 恰好无害（引号字符不在 `BOUNDARY_CLASS` 里，删除模式结构上够不到引号内容），但对后续中文规则（如中文 Semantic Compressor 做词表替换时）可能是真问题 | ⚠ 待验证 / 已记录 |
 
 ---
 
