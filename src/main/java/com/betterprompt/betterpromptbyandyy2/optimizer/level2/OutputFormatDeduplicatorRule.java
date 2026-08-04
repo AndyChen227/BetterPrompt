@@ -5,17 +5,15 @@ import com.betterprompt.betterpromptbyandyy2.model.StepResult;
 import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.TokenCounter;
 import com.betterprompt.betterpromptbyandyy2.optimizer.util.ProtectedTextProcessor;
+import com.betterprompt.betterpromptbyandyy2.optimizer.util.SentenceSplitter;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class OutputFormatDeduplicatorRule implements Rule {
-
-    private static final Pattern SENTENCE_PATTERN = Pattern.compile("[^.!?]+[.!?]?");
 
     private static final List<FormatPattern> FORMAT_PATTERNS = List.of(
             new FormatPattern(FormatType.BULLET_LIST, Pattern.compile(
@@ -128,16 +126,11 @@ public class OutputFormatDeduplicatorRule implements Rule {
 
     private List<String> splitSentences(String text) {
         String normalized = text.trim().replaceAll("\\s+", " ");
-        List<String> sentences = new ArrayList<>();
-        Matcher matcher = SENTENCE_PATTERN.matcher(normalized);
-        while (matcher.find()) {
-            String sentence = matcher.group().trim();
-            if (!sentence.isEmpty()) {
-                sentences.add(sentence);
-            }
-        }
+        List<String> sentences = SentenceSplitter.splitTrimmed(normalized);
+        // 整段都是终止符(如 "...")时 splitTrimmed 返回空,兜底为整体一句,
+        // 与内联正则时代的行为保持一致。
         if (sentences.isEmpty() && !normalized.isEmpty()) {
-            sentences.add(normalized);
+            sentences = new ArrayList<>(List.of(normalized));
         }
         return sentences;
     }
