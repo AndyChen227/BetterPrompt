@@ -1015,6 +1015,8 @@ Old non-grouped `benchmark-results.json` files still render on Page 5 as a singl
 
 ## Roadmap
 
+> **Two independent version schemes.** The `vX.Y.Z` numbers below are *documentation* versions tracking feature evolution under the `major.minor.patch` convention fixed in the 2026/5/1 decision log; git tags run on a separate, independently incrementing counter, so the two never line up — documentation **v1.8.4** corresponds to git tag **v1.1.5**. The tag history predates that convention (and includes a legacy `v3.0` tag from before it), and when the documentation numbering was unified on 2026/5/1 the existing tags were deliberately kept rather than rewritten: republished tags would break every existing reference for no functional gain. A tag number lower than the documentation version therefore does not mean the repository is behind.
+
 - [x] v1.0.0–v1.2.0 — Spring Boot project scaffold, REST API skeleton, Level 1 & 2 rules, Prompt Generator, three-page SPA (tag: v1.0.4)
 - [x] v1.3.0 — Quality Check feature (OpenAI-powered side-by-side comparison)
 - [x] v1.4.0 — AI Generate (OpenAI-powered prompt generation)

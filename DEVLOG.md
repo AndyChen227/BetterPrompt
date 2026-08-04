@@ -14,7 +14,7 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：v1.8.4
+- 当前版本：文档 v1.8.4 / git tag v1.1.5（两套编号体系独立递增、互不对应，见决策日志 2026/5/1）
 - 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark，以及 v1.8.1 双语支持第一步 ChineseFillerRemovalRule。
 - 已完成模块数：16/16（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector + Chinese Filler Removal）
 - 默认启用规则数：前端默认 14/16 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
