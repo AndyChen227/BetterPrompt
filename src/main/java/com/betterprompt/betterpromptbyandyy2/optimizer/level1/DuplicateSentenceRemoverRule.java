@@ -5,17 +5,14 @@ import com.betterprompt.betterpromptbyandyy2.model.StepResult;
 import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.TokenCounter;
 import com.betterprompt.betterpromptbyandyy2.optimizer.util.ProtectedTextProcessor;
+import com.betterprompt.betterpromptbyandyy2.optimizer.util.SentenceSplitter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class DuplicateSentenceRemoverRule implements Rule {
-
-    private static final Pattern SENTENCE_PATTERN = Pattern.compile("[^.!?]+[.!?]?");
 
     @Override public String getRuleId()      { return "duplicateSentenceRemover"; }
     @Override public String getRuleName()    { return "Duplicate Sentence Remover"; }
@@ -61,14 +58,7 @@ public class DuplicateSentenceRemoverRule implements Rule {
             boolean keepFirst,
             List<String> changes
     ) {
-        List<String> sentences = new ArrayList<>();
-        Matcher matcher = SENTENCE_PATTERN.matcher(text);
-        while (matcher.find()) {
-            String sentence = matcher.group().trim();
-            if (!sentence.isEmpty()) {
-                sentences.add(sentence);
-            }
-        }
+        List<String> sentences = SentenceSplitter.splitTrimmed(text);
 
         if (sentences.size() <= 1) {
             return new ReductionResult(text, false, 0);
