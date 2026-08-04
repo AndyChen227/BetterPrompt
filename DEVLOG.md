@@ -14,8 +14,8 @@
 
 （每次更新都要更新这一栏）
 
-- 当前版本：文档 v1.8.4 / git tag v1.1.5（两套编号体系独立递增、互不对应，见决策日志 2026/5/1）
-- 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark，以及 v1.8.1 双语支持第一步 ChineseFillerRemovalRule。
+- 当前版本：文档 v1.9.0 / git tag v1.1.6（两套编号体系独立递增、互不对应，见决策日志 2026/5/1）
+- 当前阶段：已完成 v1.7.0 OpenAI client refactor、v1.8.0 离线评测 harness + Page 5 Benchmark、v1.8.1 双语支持第一步 ChineseFillerRemovalRule，以及 v1.9.0 共享 `SentenceSplitter` 分句层。
 - 已完成模块数：16/16（Level 1 + Level 2 + Quality Check + AI Generate + Sentence Budget + Duplicate Sentence Remover + Case Normalizer + Duplicate Phrase Reducer + Protected Text Safety Layer + Constraint Deduplicator + Instruction Conflict Detector + Chinese Filler Removal）
 - 默认启用规则数：前端默认 14/16 enabled；`SentenceBudgetRule` 和 `LengthControlRule` 保持注册与可见，但默认关闭，避免普通优化流程意外 hard truncation。
 - Safety update：`FillerRemovalRule` now uses `ProtectedTextProcessor`，Markdown fenced code blocks、inline code、quoted text 会被保护，protected regions 外部 filler 仍可删除。
@@ -27,7 +27,9 @@
 - v1.8.1 双语能力第一步已落地：新增 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有规则。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op；按 aggressiveness 三档累积清理（LOW=独立客套/开场/结尾谢意；MID=+句首礼貌前缀；HIGH=+礼貌壳拆解）；设"绝对不删清单"避开含语义/指令意图的表达（我不会、不要给我答案、我学的是java、提示我一下 等）。16 条真实中文 prompt 平均压缩率从 0.0% 提升到 **3.6%**，Chinese Filler Removal 在 3/16 条上触发、触发时平均省 5 token、单条最高压缩率 32.1%。这是真实中文 prompt 上的诚实数字（对比 v1.8.0 英文压力样本的 22.1%），说明真实中文本身比英文简洁、客套少，中文优化天花板天然低于英文。
 - v1.8.3 benchmark 按语言分组升级：数据集扩展为 16 条 real-zh + 4 条 stress-en，按 source 前缀映射分组（real-zh→zh、stress-en→en，预留将来的 real-en 真实英文组）；`BenchmarkHarness` 升级为分组聚合，输出 `groups` 结构（每组独立 overall / byRule / perPrompt）并把全量合计单独放 `totalOverall`，报告同步分组输出；Page 5 升级为分组展示——每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组强制标注"合成样本，用于验证规则触发，不代表真实场景表现"，明细表默认按压缩率降序、零变化行弱化、负值保留红色警示、默认折叠；兼容旧版非分组 JSON 结构降级为单组渲染。当前分组结果：中文真实组 3.6%（诚实基线），英文合成组 38.0%（仅验证用途）。真实数据与合成压力样本严格分开统计、展示、解读，两组数字绝不混合报告。本次只改 `prompts.json` / `BenchmarkHarness.java` / 前端三件套，未动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。
 - v1.8.4 可信度清理：删除根目录误提交的 `tatus` 文件；`.gitattributes` 增加 `* text=auto` 消除跨平台 CRLF 噪音；Spring Boot 3.2.12 升级到 3.5.16，与 README 徽章 / Tech Stack / 简历三处已写的 3.5 对齐；新增 `ChineseFillerRemovalRuleTest`（9 个测试），补上全项目唯一的规则测试空洞，总测试数 83 → 92。本版本不新增任何用户侧功能，规则与业务代码一行未改。
-- 下一步：扩大 benchmark 中文样本集；评估中文版 Semantic Compressor / 中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
+- v1.9.0 共享分句层：新增 `SentenceSplitter`（`optimizer/util/`，与 `ProtectedTextProcessor` 同级的 utility layer，不是 pipeline rule、不实现 `Rule` 接口、无前端规则卡片），消除 5 处逐字重复的内联分句正则 `[^.!?]+[.!?]?`；终止符集合从 ASCII `.!?` 扩展到 `.!?。！？；`，`DuplicateSentenceRemoverRule` / `ConstraintDeduplicatorRule` / `OutputFormatDeduplicatorRule` / `InstructionConflictDetectorRule` / `SentenceBudgetRule` 五条规则一次性获得中文分句能力。`SentenceBudgetRule` 同时收敛了第二套 ASCII-only 终止符判定（省略号拼接的 `endsWith(".")/("?")/("!")` 改走 `SentenceSplitter.isTerminator`），中英省略号形态不再分叉。过程中发现并修复两个"切分不守恒"回归（全角终止符被丢弃、U+3000 被复制），确立无损不变量与 splitTrimmed 两条成文契约。新增 `SentenceSplitterTest`（20）与 `SentenceBudgetRuleTest`（11），总测试数 92 → 123。
+- 中文能力现状：5 条规则已能正确分中文句，但各规则的 `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` 仍全是英文词表，纯中文输入的召回率依然是 0。分句是必要条件不是充分条件——这是接入 `SentenceSplitter` 之后最大的剩余缺口，也是下一版的主攻方向。
+- 下一步：把英文 pattern 表扩为中英双语（当前最大缺口）；扩大 benchmark 中文样本集；评估中文版 Semantic Compressor；Structured Prompt Compressor、本地规则语料库扩展、JSON-like blocks / Markdown tables 保护继续保留在候选池。
 
 ---
 
@@ -671,6 +673,47 @@
 
 ---
 
+### ✅ v1.9.0 — SentenceSplitter 共享分句层：5 条规则一次性获得中文分句能力（2026/8/4）
+
+产出：
+- 新增 `SentenceSplitter`，位置：`src/main/java/com/betterprompt/betterpromptbyandyy2/optimizer/util/SentenceSplitter.java`。与 `ProtectedTextProcessor` 同属共享 utility layer——不是 pipeline rule、不实现 `Rule` 接口、不在 `RuleRegistryConfig` 注册、无前端规则卡片，因此不改变规则总数（仍为 16）和执行顺序。
+- 消除重复：此前 `DuplicateSentenceRemoverRule`、`ConstraintDeduplicatorRule`、`OutputFormatDeduplicatorRule`、`InstructionConflictDetectorRule`、`SentenceBudgetRule` 五个类各自内联了逐字相同的 `Pattern.compile("[^.!?]+[.!?]?")` 与配套的 `while (matcher.find()) { trim; if (!isEmpty) add; }` 循环，五份常量与五份循环全部删除，收敛为唯一实现。
+- 终止符集合从 ASCII `.!?` 扩展到 `.!?。！？；`，中英混合文本按各自终止符正确切分。这是本版本全部中文能力的来源：五条规则不用各改各的，改一处工具类即同时生效。
+- 提供两个入口：`split()` 原样切分（保留边界空白与终止符，满足守恒不变量）；`splitTrimmed()` 切分后削边界空白、丢弃空白句，对应各规则消费句子列表前的通用预处理。另导出两个谓词 `isBoundaryWhitespace(char)` / `isTerminator(char)`，把"什么算边界空白"和"什么算终止符"各自收敛为唯一定义。
+
+接入的 5 条规则及各自的行为变化：
+- `DuplicateSentenceRemoverRule`（Level 1）：中文重复句从**完全无法识别**到可以去重。旧正则下整段中文是 1 句，`sentences.size() <= 1` 直接短路返回，规则对中文是彻底的 no-op。
+- `ConstraintDeduplicatorRule`（Level 2）：中文约束从**整段 1 句**到正确分句去重。
+- `OutputFormatDeduplicatorRule`（Level 2）：中文格式指令从**完全 no-op** 到可去重。
+- `InstructionConflictDetectorRule`（Level 2）：冲突判定结果不变，变的是**证据质量**——命中引文从"整段文本"收敛到"精确的那一句"。该规则的 detect-only 性质（`outputText == inputText`、`tokensSaved = 0`）在测试中显式验证未被破坏。
+- `SentenceBudgetRule`（Level 2）：中文从**"整段 1 句、永不触发截断"**到真正生效。同时收敛了该类内的第二套 ASCII-only 终止符判定：省略号拼接原本手写 `endsWith(".") || endsWith("?") || endsWith("!")`，与分句正则是两份互不相干的字面量；改走 `SentenceSplitter.isTerminator` 后，中文截断不再拼成「第三句。...」而英文拼成「Third. ...」，同一条规则在两种语言下输出形态一致。
+
+过程中发现并修复的两个回归（本轮最有价值的记录）：
+1. **全角终止符被静默丢弃。** 旧写法 `[^.!?]+[.!?]?` 要求"每句至少含一个非终止符"，落单的终止符匹配不上就被丢掉。v1.9.0 把终止符集合扩到全角、却沿用这个写法时，`"真的吗？！"` 的第二个 `！` 就消失了。
+   - **归因更正**（这条比结论本身更值得记）：最初判断是"继承了旧正则的既有 quirk"，实测推翻了这个说法——旧 ASCII 正则根本不把 `！` 当终止符，`？！` 落在 `[^.!?]+` 里被完整保留，反而不丢字。也就是说这处数据丢失不是继承来的，是本次改动亲手引入的。归因错了会导致把它当"历史包袱"低优先级处理，实际它是新引入的回归。
+   - **修复方式**：确立无损不变量 `String.join("", split(text)).equals(text)`，正则改为两分支 `[^T]+[T]*|[T]+`——任一位置的字符非终止符即匹配前者、是终止符即匹配后者，相邻匹配首尾相接无空隙。契约随之明确变更：连续终止符整体归并到前一句，开头的落单终止符自成一段。
+2. **U+3000 全角空格被复制一份。** 同一类"切分不守恒"的第二条路径，方向相反——不是丢失而是重复。
+   - **根因**：`String.trim()` 只削 `<= U+0020`，`Character.isWhitespace()` 认 U+3000，两者对"什么是空白"的定义不一致。调用方（各规则的 `preserveBoundaryWhitespace`）按 `Character.isWhitespace` 摘出原文首尾空白、再拼回句子列表前后；`splitTrimmed` 用 `trim()` 削不掉 U+3000，那截空白于是既留在句首、又被调用方补写一遍，`"　今天天气很好。"` 被写成 `"　　今天天气很好。"`。
+   - **修复方式**：新增 `isBoundaryWhitespace(char)` 作为唯一定义（取 `Character.isWhitespace`，与调用方同源），`splitTrimmed` 走本类谓词而非依赖 JDK 方法的巧合一致；并为 `splitTrimmed` 确立两条成文契约——**C1 无残留**（返回的每个元素非空、首尾都不是边界空白，防"重复"）、**C2 只削不改**（削掉的必须是边界空白，补回即可逐字符还原原文，防"丢失"）。
+   - 附带记录 NBSP（U+00A0）方向相反且不构成 bug：双方都不认它是空白，它始终留在句子内部，既不会被摘出也不会被补写，故一致。
+
+测试：
+- 新增 `SentenceSplitterTest`（20 个测试）与 `SentenceBudgetRuleTest`（11 个测试）；总测试数 92 → 123，全绿。
+- `SentenceBudgetRule` 此前是零测试覆盖——它是 v1.5.1 就上线的规则，本轮既然动了它的终止符判定，先把测试补齐再改。
+- 两处回归修复均做了**变异验证**：临时把实现改回旧写法（`[^T]+[T]?` 的丢字版、`String.trim()` 的重复版），确认对应测试确实变红，再恢复。目的是证明测试真的在守着这两条不变量，而不是碰巧全绿。
+
+零改动范围界定：
+- 只新增 `SentenceSplitter.java` 一个 main 文件，另修改 5 个规则类的分句方法（删内联正则、改调工具类）与 `SentenceBudgetRule` 的省略号拼接分支。
+- `RuleEngine`、`RuleConfig`、`StepResult`、`ProtectedTextProcessor`、`RuleRegistryConfig` 注册顺序、`DefaultRuleConfigs`、前端 `index.html` / `app.js` / `style.css` 均一行未动；规则总数、Level 归属、规则 ID 与 API 契约完全不变。
+- 各规则的 pattern 词表（`FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS`）本轮一个词也没加——本版本只解决"能不能正确分句"，不解决"能不能匹配中文表达"。
+- 英文行为回归保护：五条规则的既有英文测试全部保持通过，中文能力是净增量。
+
+状态：
+- v1.9.0 完成共享分句层抽取，5 条规则接入，123 个测试全绿。
+- 分句是中文支持的必要条件，但不是充分条件：规则的 pattern 词表仍是纯英文，纯中文输入的召回率依然为 0，因此本版本预期不会显著抬升 benchmark 中文压缩率。这是接入 `SentenceSplitter` 之后最大的剩余缺口，已记入待办/风险，下一版主攻。
+
+---
+
 ## 后续升级候选池
 
 - Structured Prompt Compressor：未来高级可选规则，面向 structured prompt / prompt template / system prompt / AI-generated prompt；仅评估压缩明显的 section heading、模板套话和装饰性结构，不作为普通自然语言 prompt 的默认规则。
@@ -729,6 +772,8 @@
 | 2026/7/8 | v1.8.2 UI 视觉重塑限定为纯 CSS，只改 `style.css`，不动 `index.html`/`app.js`/Java | 视觉层与结构 / 逻辑解耦：所有现有 class 名保持不变，只改样式值，因此零功能风险——不碰 DOM 就不会影响 `app.js` 的选择器与事件绑定，不碰 Java 就不影响任何优化逻辑与 API。单文件改动还意味着可即时回滚（一次 `git revert`/`checkout` 即还原全部视觉），把一次较大范围的重设计压到最低风险等级。canvas 图表配色因硬编码在 `app.js` 内，本次刻意不触碰，避免为了纯视觉对齐而引入逻辑文件的改动风险。 |
 | 2026/7/8 | v1.8.3 benchmark 真实数据与合成压力样本必须分组隔离，绝不混合报告 | 混合报告会造成循环论证式的虚高指标：合成压力样本是"故意造来触发规则"的，把它和真实数据合在一起平均，等于用"我构造了能被规则命中的输入"去证明"优化器有效"，是自证。分组后各组只回答自己该回答的问题——真实组（real-zh，3.6%）回答"优化器在真实输入上是否有效"，合成组（stress-en，38.0%）只回答"规则触发行为是否正确"，且在 UI 上强制标注"不代表真实场景表现"。分组是评测可信度的前提：只有把两类样本拆开，3.6% 才是能对外讲的诚实基线，38.0% 才不会被误读成优化器的真实效果。按 `source` 前缀映射分组还预留了将来加入 `real-en` 真实英文组的位置，届时"真实英文"与"合成英文"仍能自然区分。 |
 | 2026/8/3 | v1.8.4 定位为纯可信度清理版本，且选择升级 Spring Boot 而非回改文档 | 文档与代码版本不一致、核心新规则零测试覆盖，这类问题在公开仓库里比少一条规则更影响可信度：看仓库的人无法验证"少一条中文规则"意味着什么，却能一眼看出 README 写 3.5 而 `pom.xml` 是 3.2，以及新规则没有测试。选择升级而非改文档，是因为项目已有 83 个测试作为回归保障，升级的验证成本低于长期维护文档不一致的成本，且 3.2 已过 OSS 支持期；实测零代码改动、83 个测试全过。先把已有能力的地基夯实，再继续加中文规则。 |
+| 2026/8/4 | 中文分句抽成共享 `SentenceSplitter` utility，而不是在 5 个规则文件里各改各的 | 五处内联正则是逐字相同的 `[^.!?]+[.!?]?`，"各改各的"意味着同一个终止符集合要写五遍、以后每加一种终止符就要再改五处，且五处随时可能改漏一处或改出细微差异——这类沉默的分叉最难查。抽成一处后，扩展终止符集合是单点改动，5 条规则一次性获得中文能力。这也不是新造架构：`ProtectedTextProcessor` 已经确立了"跨规则共享的横切能力做成 utility layer 而非 pipeline rule"的先例（见 2026/5/3），分句与保护区间同属这一类——它们是规则的公共依赖，不是流水线上的一步，不该占一个规则卡片，也不该进 `RuleRegistryConfig`。收益在本轮就兑现了：`SentenceBudgetRule` 里那套跟分句正则毫不相干的第二份终止符字面量（`endsWith(".")/("?")/("!")`），正是因为工具类导出了 `isTerminator` 才被发现并收敛掉。 |
+| 2026/8/4 | 保留遗留行为的"正确性"取决于打算把它用在什么地方——扩大适用范围时必须重新论证，不能默认继承 | 旧分句正则要求"每句至少含一个非终止符"，落单终止符会被静默丢弃。在纯英文下这几乎无害（连续 `!!` 罕见），十几个版本没出过问题，因此本能反应是"这是既有 quirk，照搬即可"。但工具适用范围一旦扩到中文，`？！` 是常见组合，同一个行为就从无害 quirk 变成实打实的数据丢失。更值得记的是归因过程：最初以为丢字是继承旧正则来的，实测证明旧 ASCII 正则根本不认全角终止符、反而把 `？！` 完整保留——这处丢失是本次扩展终止符集合时亲手引入的回归。归因错了会把新回归当历史包袱低优先级处理。教训有两条：一是"旧代码一直没出问题"只证明它在旧输入范围内没出问题，扩大范围等于换了一批输入，全部隐含前提都要重新验；二是遇到"这是老问题吧"的直觉，先跑一遍旧实现做对照，别靠推断定性。修复方式也据此升级为可机检的形式——用 `join("", split(text)).equals(text)` 这样的不变量把"不许丢字"写成断言，而不是靠人工逐个 case 检查。 |
 ---
 
 ## 风险与阻塞
@@ -738,7 +783,9 @@
 | 2026/3/25 | 阻塞 | Claude Code 生成文件路径不在 IntelliJ 项目目录 | ✅ 已解决：在项目目录内启动 Claude Code |
 | 2026/3/31 | 阻塞 | style.css 写入失败（文件被 IntelliJ 锁定） | ✅ 已解决：停止项目运行后重试 |
 | 2026/3/31 | 风险 | Token 计数用空格分词，与真实 BPE 有偏差 | ✅ 已解决：v1.5.0 接入 jtokkit (o200k_base) |
-| 2026/8/3 | 风险 | `ProtectedTextProcessor` 对中文全角引号存在盲区：`isValidClosingQuote` 要求闭引号后为空白 / 字符串结尾 / ASCII 标点，因此中文里常见的 "谢谢"这个词（闭引号后跟汉字）和 "谢谢"。（闭引号后跟全角句号）都不会被识别为受保护区间。对 `ChineseFillerRemovalRule` 恰好无害（引号字符不在 `BOUNDARY_CLASS` 里，删除模式结构上够不到引号内容），但对后续中文规则（如中文 Semantic Compressor 做词表替换时）可能是真问题 | ⚠ 待验证 / 已记录 |
+| 2026/8/3 | 风险 | `ProtectedTextProcessor` 对中文全角引号存在盲区：`isValidClosingQuote` 要求闭引号后为空白 / 字符串结尾 / ASCII 标点，因此中文里常见的 "谢谢"这个词（闭引号后跟汉字）和 "谢谢"。（闭引号后跟全角句号）都不会被识别为受保护区间。对 `ChineseFillerRemovalRule` 恰好无害（引号字符不在 `BOUNDARY_CLASS` 里，删除模式结构上够不到引号内容），但对后续中文规则（如中文 Semantic Compressor 做词表替换时）可能是真问题 | ⚠ 已确认（v1.9.0 升级）：`ProtectedTextProcessor` 完全不识别中文引号「」，已确认造成删错内容——不再是"可能是真问题"。本轮未处理，是下一批待修项之一 |
+| 2026/8/4 | 风险 | 各规则的 `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` 全是英文词表。v1.9.0 让 5 条规则能正确切分中文句子，但切出来的中文句子仍匹配不上任何 pattern，纯中文输入的召回率依然为 0。分句是必要条件不是充分条件——这是接入 `SentenceSplitter` 之后最大的剩余缺口 | ⚠ 待处理（本轮未做，下一版主攻方向） |
+| 2026/8/4 | 风险 | 各规则 `splitSentences` 里的 `replaceAll("\\s+", " ")`，其 `\s` 不认全角空格 U+3000，与 `SentenceSplitter.isBoundaryWhitespace`（`Character.isWhitespace`，认 U+3000）的边界空白定义不同源。v1.9.0 刚在 `splitTrimmed` 上因为同一类"空白定义不一致"踩了 U+3000 被复制的坑，这里是同一个雷的另一处未清理版本 | ⚠ 待处理（本轮未做，已定位） |
 
 ---
 
@@ -782,9 +829,11 @@
 
 ## 下一步行动
 
-1. 中文版 Filler Removal 已在 v1.8.1 完成（中文样本平均压缩率 0.0% → 3.6%）；接下来评估中文版 Semantic Compressor、中文 Sentence 切分器（把 `.?!` 扩展为 `。？！`）等，把中文压缩率继续顶起来。
-2. 扩大 benchmark 中文样本集，确保规则改动能被可量化度量。
-3. 继续评估 Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
+1. 中文版 Filler Removal 已在 v1.8.1 完成（中文样本平均压缩率 0.0% → 3.6%）；中文 Sentence 切分器已在 v1.9.0 完成（共享 `SentenceSplitter`，5 条规则接入）。
+2. 把各规则的 `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` 扩为中英双语——这是分句打通之后最大的剩余缺口，纯中文输入当前召回率仍为 0。
+3. 修 `ProtectedTextProcessor` 的中文引号「」盲区（已确认造成删错内容），并统一各规则 `replaceAll("\\s+", " ")` 与 `SentenceSplitter.isBoundaryWhitespace` 的空白定义。
+4. 扩大 benchmark 中文样本集，确保规则改动能被可量化度量。
+5. 继续评估中文版 Semantic Compressor、Structured Prompt Compressor、本地规则语料库扩展、Instruction Conflict Resolver 升级、JSON-like blocks / Markdown tables 保护等方向。
 
 ---
 

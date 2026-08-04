@@ -206,6 +206,22 @@ Page 2 is the detailed audit trail: rule-level before/after cards, change logs, 
 
 Level 2 execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicatorRule → InstructionConflictDetectorRule → SentenceBudgetRule → LengthControlRule → FormatControlRule`.
 
+**Shared utility layer.** Two classes under `optimizer/util/` sit beside the rules rather than inside the pipeline. They are not `Rule` implementations, are not registered in `RuleRegistryConfig`, and have no frontend rule card — they are cross-cutting capabilities that individual rules depend on:
+
+- `ProtectedTextProcessor` — decides which regions (fenced code blocks, inline code, quoted text) must be preserved byte-for-byte
+- `SentenceSplitter` (v1.9.0) — decides where sentences end. It replaced five byte-identical copies of the inline regex `[^.!?]+[.!?]?` that were previously duplicated across `DuplicateSentenceRemoverRule`, `ConstraintDeduplicatorRule`, `OutputFormatDeduplicatorRule`, `InstructionConflictDetectorRule`, and `SentenceBudgetRule`. Its terminator set spans both languages (`.!?。！？；`), so extending sentence-splitting behaviour is a single-point change instead of five parallel edits
+
+`SentenceSplitter` exposes two entry points and two predicates:
+
+| Member | Purpose |
+|--------|---------|
+| `split(String)` | Verbatim split — each element keeps its original content, boundary whitespace, and terminators |
+| `splitTrimmed(String)` | Split, strip boundary whitespace, drop blank sentences — the preprocessing every consuming rule needs |
+| `isBoundaryWhitespace(char)` | The single definition of "what counts as boundary whitespace" (`Character.isWhitespace`) |
+| `isTerminator(char)` | The single definition of "what counts as a sentence terminator" |
+
+`split(...)` holds a **lossless invariant**: `String.join("", split(text)).equals(text)`. Consecutive terminators are merged into the preceding sentence (`真的吗？！` survives intact) and a leading run of terminators forms its own segment. `splitTrimmed(...)` carries two written contracts: **(C1) no residue** — every returned element is non-empty and neither boundary character is whitespace; **(C2) strip only, never alter** — the stripped whitespace can be put back verbatim to reconstruct the original text character for character. Together they close both directions of "the split didn't conserve the input": C2 blocks loss, C1 blocks duplication.
+
 Some rules are diagnostic rather than destructive. `InstructionConflictDetectorRule` does not modify the prompt and always reports `tokensSaved = 0`, but it adds safety and interpretability by surfacing conflicting output requirements in the pipeline step changes.
 
 ### Design Patterns
@@ -275,7 +291,8 @@ BetterPromptByAndyy2.0/
     │   │       ├── RuleEngine.java                 # Pipeline executor (Chain of Responsibility)
     │   │       ├── TokenCounter.java               # jtokkit o200k_base BPE token counter
     │   │       ├── util/
-    │   │       │   └── ProtectedTextProcessor.java # Protect fenced code blocks, inline code, and quoted text
+    │   │       │   ├── ProtectedTextProcessor.java # Protect fenced code blocks, inline code, and quoted text
+    │   │       │   └── SentenceSplitter.java       # Shared bilingual sentence splitter (`.!?。！？；`), lossless split invariant
     │   │       │
     │   │       ├── level1/                         # Input Processing Rules
     │   │       │   ├── FillerRemovalRule.java      # Remove greetings, openers, mid-text fillers, and closing remarks
@@ -456,6 +473,8 @@ Four operations applied in sequence:
 
 Removes fully duplicated sentences while keeping the first occurrence. This reduces repeated token usage without changing the user's intended meaning. The first implementation handles exact duplicates after simple normalization.
 
+Chinese support (v1.9.0): sentence splitting now goes through the shared `SentenceSplitter`, whose terminator set covers `。！？；` as well as ASCII `.!?`. Before this, an entire Chinese paragraph counted as a single sentence, the `sentences.size() <= 1` guard short-circuited, and the rule was a complete no-op on Chinese input — duplicated Chinese sentences were not merely missed, they were structurally invisible.
+
 Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`.
 
 Current execution order: `StructureMinimizerRule → DuplicateSentenceRemoverRule → PunctuationNormalizerRule`.
@@ -529,6 +548,8 @@ Removes repeated output-format instructions while keeping the first instruction 
 
 Example: `Explain recursion. Please use bullet points. Answer as a list. Give me bullet points.` → `Explain recursion. Please use bullet points.`
 
+Chinese support (v1.9.0): sentence splitting goes through the shared `SentenceSplitter`, so Chinese format instructions are now split into individual sentences instead of collapsing into one — the rule went from a complete no-op on Chinese input to being able to deduplicate. Note the caveat below: `FORMAT_PATTERNS` is still an English-only word list.
+
 Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`.
 
 Current execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicatorRule → InstructionConflictDetectorRule → SentenceBudgetRule → LengthControlRule → FormatControlRule`.
@@ -540,6 +561,8 @@ Current execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicato
 Removes repeated output-constraint instructions while keeping the first sentence for each constraint type. Supported first-version constraint types are concise, detailed, step-by-step, simple, and examples.
 
 Example: `Explain recursion. Be concise. Keep it short. Make the answer brief. Give examples. Include examples. Explain step by step. Show each step.` → `Explain recursion. Be concise. Give examples. Explain step by step.`
+
+Chinese support (v1.9.0): sentence splitting goes through the shared `SentenceSplitter`, so a Chinese constraint paragraph is split into real sentences instead of being treated as a single one. Note the caveat below: `CONSTRAINT_PATTERNS` is still an English-only word list.
 
 Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`.
 
@@ -561,11 +584,15 @@ Supported first-version conflict pairs:
 
 Skips Markdown fenced code blocks, inline code, and quoted text through `ProtectedTextProcessor`, so diagnostic matches inside protected regions do not trigger conflicts.
 
+Chinese support (v1.9.0): wiring this rule to `SentenceSplitter` does **not** change which conflicts are detected — it changes the quality of the evidence. The reported quote narrows from "the whole paragraph" to the exact sentence that matched. The rule's detect-only contract (`outputText == inputText`, `tokensSaved = 0`) is explicitly asserted in the tests to confirm the refactor did not break it.
+
 ---
 
 #### 14. Sentence Budget
 
 Limits the prompt by maximum sentence count before word-budget truncation. If the prompt exceeds `maxSentences` (default: 3), it keeps the first N complete sentences and appends an ellipsis. This rule runs before Length Control.
+
+Chinese support (v1.9.0): this rule previously counted an entire Chinese paragraph as one sentence, so it could never trigger truncation on Chinese input at all. It now splits through `SentenceSplitter` and works as intended. The same version also collapsed a *second*, unrelated ASCII-only terminator check inside this class: the ellipsis-joining branch used a hand-written `endsWith(".") || endsWith("?") || endsWith("!")`, which has been replaced by `SentenceSplitter.isTerminator`. Truncated Chinese output no longer renders as `第三句。...` while English renders as `Third. ...` — one rule, one terminator definition, consistent shape in both languages.
 
 Frontend default: disabled. Enable it manually when intentional sentence-count truncation is desired. The current backend implementation remains a simple hard truncation rule and is not yet protected-text-aware.
 
@@ -591,6 +618,12 @@ Replaces verbose, human-readable formatting instructions with their compact symb
 | `underline:` | `_` |
 
 ---
+
+### Known limitation — sentence splitting is necessary, not sufficient
+
+v1.9.0 gave five rules the ability to split Chinese text into real sentences. It did not give them the ability to *recognize* Chinese instructions. `FORMAT_PATTERNS`, `CONSTRAINT_PATTERNS`, and `INSTRUCTION_PATTERNS` are still English-only word lists, so a correctly split Chinese sentence still matches nothing and recall on pure-Chinese input remains 0. This is the largest remaining gap after the `SentenceSplitter` work and is the next version's main target; see the risk table in `DEVLOG.md`.
+
+Two related gaps are recorded but not yet fixed: `ProtectedTextProcessor` does not recognize the Chinese corner brackets `「」` (confirmed to cause wrong deletions), and the `replaceAll("\\s+", " ")` normalization inside several rules uses a `\s` that does not match the full-width space `U+3000`, which disagrees with `SentenceSplitter.isBoundaryWhitespace`.
 
 ---
 
@@ -1015,7 +1048,7 @@ Old non-grouped `benchmark-results.json` files still render on Page 5 as a singl
 
 ## Roadmap
 
-> **Two independent version schemes.** The `vX.Y.Z` numbers below are *documentation* versions tracking feature evolution under the `major.minor.patch` convention fixed in the 2026/5/1 decision log; git tags run on a separate, independently incrementing counter, so the two never line up — documentation **v1.8.4** corresponds to git tag **v1.1.5**. The tag history predates that convention (and includes a legacy `v3.0` tag from before it), and when the documentation numbering was unified on 2026/5/1 the existing tags were deliberately kept rather than rewritten: republished tags would break every existing reference for no functional gain. A tag number lower than the documentation version therefore does not mean the repository is behind.
+> **Two independent version schemes.** The `vX.Y.Z` numbers below are *documentation* versions tracking feature evolution under the `major.minor.patch` convention fixed in the 2026/5/1 decision log; git tags run on a separate, independently incrementing counter, so the two never line up — documentation **v1.9.0** corresponds to git tag **v1.1.6**. The tag history predates that convention (and includes a legacy `v3.0` tag from before it), and when the documentation numbering was unified on 2026/5/1 the existing tags were deliberately kept rather than rewritten: republished tags would break every existing reference for no functional gain. A tag number lower than the documentation version therefore does not mean the repository is behind.
 
 - [x] v1.0.0–v1.2.0 — Spring Boot project scaffold, REST API skeleton, Level 1 & 2 rules, Prompt Generator, three-page SPA (tag: v1.0.4)
 - [x] v1.3.0 — Quality Check feature (OpenAI-powered side-by-side comparison)
@@ -1041,6 +1074,7 @@ Old non-grouped `benchmark-results.json` files still render on Page 5 as a singl
 - [x] v1.8.2 — UI visual redesign (pure CSS): unified design-system variables (single accent + grayscale + two semantic colours, 8px spacing, shared radius/shadow, four-tier type scale), global 1280px max-width fix, and Page 1 sticky sidebar; `style.css` only, no `index.html` / `app.js` / Java change
 - [x] v1.8.3 — Language-grouped benchmarking: dataset extended with 4 synthetic English stress samples (`stress-en`) alongside the 16 real Chinese prompts (`real-zh`); `BenchmarkHarness` aggregates per language group into a `groups` structure (each with its own `overall` / `byRule` / `perPrompt`) plus a separate `totalOverall`; Page 5 renders one panel per group with a synthetic-sample warning, sortable/collapsible tables, and graceful fallback for old non-grouped JSON. Real vs synthetic numbers are reported separately (real Chinese 3.6% honest baseline, synthetic English 38.0% validation-only)
 - [x] v1.8.4 — Repository credibility cleanup (no new user-facing feature): removed a stray `tatus` file accidentally committed via a mistyped `git status` redirect; added `* text=auto` to `.gitattributes` to eliminate cross-platform CRLF noise (a fresh clone on Linux/macOS previously showed 8 files / 6914 line changes with zero real content difference); upgraded Spring Boot 3.2.12 → 3.5.16 so `pom.xml` matches the 3.5 already documented in the badge and Tech Stack table (zero code change, all 83 tests passing); added `ChineseFillerRemovalRuleTest` (9 tests) covering the three cumulative tiers, the language gate, the `麻烦(?!你?了)` lookahead boundary, and the do-not-delete list — closing the project's only untested rule and taking the suite from 83 to 92 tests. No rule / engine / model / frontend change
+- [x] v1.9.0 — Shared `SentenceSplitter` utility (`optimizer/util/`, a sibling of `ProtectedTextProcessor` — not a pipeline rule, not registered, no rule card): replaced five byte-identical copies of the inline regex `[^.!?]+[.!?]?` and widened the terminator set from ASCII `.!?` to `.!?。！？；`, so `DuplicateSentenceRemoverRule`, `ConstraintDeduplicatorRule`, `OutputFormatDeduplicatorRule`, `InstructionConflictDetectorRule`, and `SentenceBudgetRule` all gained Chinese sentence splitting in one change. Three of them went from a complete no-op on Chinese input to working; the conflict detector's verdicts are unchanged but its evidence narrowed from the whole paragraph to the exact matching sentence (detect-only contract explicitly asserted); Sentence Budget additionally collapsed a second ASCII-only terminator check so Chinese and English ellipsis output no longer diverge. Two conservation regressions were found and fixed along the way — full-width terminators being silently dropped (fixed by the invariant `String.join("", split(text)).equals(text)`) and `U+3000` being duplicated (fixed by making `isBoundaryWhitespace` the single whitespace definition, plus two written `splitTrimmed` contracts); both fixes were mutation-verified by temporarily restoring the old implementation to confirm the tests actually go red. Added `SentenceSplitterTest` (20) and `SentenceBudgetRuleTest` (11, closing another zero-coverage rule), taking the suite from 92 to 123 tests. No engine / model / config / frontend change; pattern word lists deliberately untouched
 
 Future upgrade candidates:
 
@@ -1057,7 +1091,7 @@ Future upgrade candidates:
 | Quality Check refinement | Improve evaluation granularity while keeping the response shape stable |
 | Visual diff redesign | Optional future quote-aware visual diff for final result comparison |
 | Semantic coverage | Explore semantic-similarity based compression and deduplication |
-| Multilingual support (top priority; first step landed in v1.8.1) | `ChineseFillerRemovalRule` is live — Chinese benchmark rose from 0.0% to 3.6%. Next up: a Chinese-side Semantic Compressor, a Chinese sentence splitter that extends `.?!` to `。？！` so `DuplicateSentenceRemoverRule` / `SentenceBudgetRule` also work on Chinese, and a larger Chinese benchmark sample set |
+| Multilingual support (top priority; v1.8.1 and v1.9.0 landed) | `ChineseFillerRemovalRule` is live (Chinese benchmark 0.0% → 3.6%), and v1.9.0's shared `SentenceSplitter` extended `.?!` to `.!?。！？；` so `DuplicateSentenceRemoverRule` / `ConstraintDeduplicatorRule` / `OutputFormatDeduplicatorRule` / `InstructionConflictDetectorRule` / `SentenceBudgetRule` all split Chinese correctly. Next up — and now the single largest gap: the rules' `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` are still English-only, so recall on pure-Chinese input is still 0. Then a Chinese-side Semantic Compressor and a larger Chinese benchmark sample set |
 
 ---
 
@@ -1104,6 +1138,22 @@ v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk
 The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. `FillerRemovalRule` now uses the same protected text layer for social-filler cleanup. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.
 
 Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, and curly single quotes. It is meant to preserve user-provided examples, source sentences, and quoted phrases such as `"in order to make a decision"` while still allowing surrounding natural-language text to be optimized.
+
+### Why extract a shared SentenceSplitter instead of editing five rules?
+
+Five rule classes each carried a byte-identical copy of `Pattern.compile("[^.!?]+[.!?]?")` and the same `find / trim / skip-blank` loop. Editing them in place would mean writing the terminator set five times, re-editing five files every time it changes, and accepting that the five copies can silently drift apart — the hardest class of bug to find, because nothing looks wrong at any single call site. Extracting `SentenceSplitter` made widening the terminator set a single-point change that five rules inherited at once.
+
+It follows the precedent set by `ProtectedTextProcessor` (v1.5.5): a capability that many rules depend on but that is not itself a step in the pipeline belongs in the utility layer, not in `RuleRegistryConfig` and not on a rule card. The payoff showed up immediately — exporting `isTerminator(char)` is what exposed a *second*, unrelated ASCII-only terminator check hiding inside `SentenceBudgetRule`'s ellipsis logic, which had drifted out of sync with that class's own sentence splitting.
+
+### Why re-derive a legacy behaviour instead of carrying it forward?
+
+The old splitting regex required every sentence to contain at least one non-terminator character, so a stray terminator was silently dropped. In English this was nearly harmless — consecutive `!!` is rare — and it survived a dozen releases without incident. The instinct was therefore to treat it as an existing quirk and port it over. That was wrong in two ways.
+
+First, the behaviour's harmlessness was a property of the *input range*, not of the code. Once the terminator set covers Chinese, `？！` is a common pairing, and the same rule stops being a quirk and starts being data loss. Widening what a component is used for invalidates every implicit precondition it was relying on.
+
+Second, the attribution was wrong. Testing the old regex showed it did not recognize full-width terminators at all, so `？！` fell into `[^.!?]+` and was preserved — the old code did not lose those characters. The loss was introduced by this change. Misattributing a new regression as inherited technical debt is how it ends up deprioritized. The general lesson: when something feels like a pre-existing problem, run the old implementation as a control before classifying it.
+
+Both fixes were then expressed as machine-checkable invariants rather than case-by-case review — `String.join("", split(text)).equals(text)` for loss, and the `splitTrimmed` no-residue contract for duplication — and each was mutation-verified by temporarily restoring the old implementation to confirm the tests actually fail.
 
 ### Why does Page 3 show plain text instead of inline diff?
 
