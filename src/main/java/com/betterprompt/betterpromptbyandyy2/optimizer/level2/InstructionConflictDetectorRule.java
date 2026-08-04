@@ -5,17 +5,15 @@ import com.betterprompt.betterpromptbyandyy2.model.StepResult;
 import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.TokenCounter;
 import com.betterprompt.betterpromptbyandyy2.optimizer.util.ProtectedTextProcessor;
+import com.betterprompt.betterpromptbyandyy2.optimizer.util.SentenceSplitter;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class InstructionConflictDetectorRule implements Rule {
-
-    private static final Pattern SENTENCE_PATTERN = Pattern.compile("[^.!?]+[.!?]?");
 
     private static final List<InstructionPattern> INSTRUCTION_PATTERNS = List.of(
             new InstructionPattern(InstructionType.CONCISE, Pattern.compile(
@@ -133,18 +131,10 @@ public class InstructionConflictDetectorRule implements Rule {
 
     private List<String> splitSentences(String text) {
         String normalized = text.trim().replaceAll("\\s+", " ");
-        List<String> sentences = new ArrayList<>();
-        Matcher matcher = SENTENCE_PATTERN.matcher(normalized);
-        while (matcher.find()) {
-            String sentence = matcher.group().trim();
-            if (!sentence.isEmpty()) {
-                sentences.add(sentence);
-            }
-        }
-        if (sentences.isEmpty() && !normalized.isEmpty()) {
-            sentences.add(normalized);
-        }
-        return sentences;
+        // 内联正则时代需要"切不出句子就整体当一句"的兜底(旧正则 [^.!?]+[.!?]? 匹配
+        // 不了纯终止符串如 "...")。SentenceSplitter 守恒,非空输入必产出非空句子列表,
+        // 兜底不再可达;为空只可能是输入本就是空白,此时也确实没有指令可检测。
+        return SentenceSplitter.splitTrimmed(normalized);
     }
 
     private StepResult buildStep(String inputText, int tokensBefore, List<String> changes) {
