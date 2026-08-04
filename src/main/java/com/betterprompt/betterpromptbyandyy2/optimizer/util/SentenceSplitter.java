@@ -125,6 +125,21 @@ public final class SentenceSplitter {
     }
 
     /**
+     * "什么算句子终止符"的唯一定义 —— 与 isBoundaryWhitespace 对称:
+     * SENTENCE_PATTERN 与各规则里"这句话是否已经收尾"的判断必须共用它,
+     * 否则同一份文本会在"能不能在此切句"和"要不要按已收尾来处理"两处
+     * 得到互相矛盾的答案。
+     *
+     * SentenceBudgetRule 的省略号拼接就是这样分叉的:它按本类切句(认全角),
+     * 却用手写的 endsWith(".")/("?")/("!") 判断收尾(只认 ASCII),于是
+     * 中文截断拼成「第三句。...」、英文拼成「Third. ...」,同一条规则在
+     * 两种语言下输出形态不一致。
+     */
+    public static boolean isTerminator(char c) {
+        return TERMINATORS.indexOf(c) >= 0;
+    }
+
+    /**
      * 按 isBoundaryWhitespace 削去首尾空白。行为等同 String.strip(),
      * 但刻意走本类的谓词而非依赖 JDK 的巧合一致,让空白定义只有一处。
      */

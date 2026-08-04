@@ -266,6 +266,63 @@ class SentenceSplitterTest {
         assertThat(SentenceSplitter.splitTrimmed("a b。")).containsExactly("a b。");
     }
 
+    // ── 终止符谓词 ─────────────────────────────────────────────
+
+    /**
+     * isTerminator 是"什么算句子终止符"的唯一定义,调用方(如
+     * SentenceBudgetRule 的省略号拼接)靠它避免手写第二套 ASCII-only 字面量。
+     *
+     * 半角 .!? 与全角 。！？； 都算;易被误判为终止符的近邻字符不算 ——
+     * 逗号/顿号/冒号(中英各一套)、省略号 …、句点的形近字符。
+     */
+    @Test
+    void isTerminatorCoversBothHalfWidthAndFullWidthTerminators() {
+        for (char c : ".!?。！？；".toCharArray()) {
+            assertThat(SentenceSplitter.isTerminator(c))
+                    .as("%s 应是终止符", debug(String.valueOf(c)))
+                    .isTrue();
+        }
+
+        for (char c : ",;:'\"()、，：…·—\n\t a中".toCharArray()) {
+            assertThat(SentenceSplitter.isTerminator(c))
+                    .as("%s 不应是终止符", debug(String.valueOf(c)))
+                    .isFalse();
+        }
+
+        // 半角分号不是终止符,全角分号是 —— 这不对称是 TERMINATORS 的既有定义,
+        // 钉住它以免有人"顺手对齐"而悄悄改变分句粒度
+        assertThat(SentenceSplitter.isTerminator(';')).isFalse();
+        assertThat(SentenceSplitter.isTerminator('；')).isTrue();
+    }
+
+    /**
+     * 谓词必须与 SENTENCE_PATTERN 同源:凡 isTerminator 为真的字符,
+     * 单独成串时应被 split 当作落单终止符段整体保留;为假的字符则应
+     * 与相邻正文归为一句。任一方向分叉,这条就该红。
+     */
+    @Test
+    void isTerminatorAgreesWithHowSplitActuallyBreaks() {
+        String[] candidates = {
+                ".", "!", "?", "。", "！", "？", "；",
+                ";", ",", "，", "、", ":", "：", "…", "a", "中", " ", "　"
+        };
+
+        for (String candidate : candidates) {
+            char c = candidate.charAt(0);
+            List<String> sentences = SentenceSplitter.split("前" + candidate + "后");
+
+            if (SentenceSplitter.isTerminator(c)) {
+                assertThat(sentences)
+                        .as("%s 是终止符,应在此处断句", debug(candidate))
+                        .containsExactly("前" + candidate, "后");
+            } else {
+                assertThat(sentences)
+                        .as("%s 不是终止符,不应断句", debug(candidate))
+                        .containsExactly("前" + candidate + "后");
+            }
+        }
+    }
+
     @Test
     void mixedChineseEnglishAndWhitespaceKindsAreSplitAndStripped() {
         assertThat(SentenceSplitter.splitTrimmed("　Hello 世界。　Second sentence.　"))
