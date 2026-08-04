@@ -24,8 +24,12 @@ class SentenceSplitterTest {
     }
 
     /**
-     * 守恒不变量的驱动样本:中英混合、连续终止符(？！ / !! / ?!)、
-     * 落单终止符、U+3000 全角空格、NBSP、纯空白、无终止符结尾。
+     * 切分契约的驱动样本:中英混合、连续终止符(？！ / !! / ?!)、落单终止符、
+     * U+3000 全角空格、NBSP(U+00A0)、常规空格及其组合、纯空白、无终止符结尾。
+     *
+     * 空白字符一律写成 \\uXXXX 转义:U+3000 / U+00A0 / 常规空格肉眼不可分辨,
+     * 写成字面量就没人读得出某个样本到底在覆盖哪种空白 —— 而这两轮回归恰恰
+     * 就出在"哪几种字符算空白"上。
      */
     private static final String[] CONSERVATION_SAMPLES = {
             // 中英混合
@@ -48,13 +52,21 @@ class SentenceSplitterTest {
             "　　你好。世界！",
             "第一句。　第二句。",
             "　",
-            // NBSP
+            // NBSP(U+00A0)—— Character.isWhitespace 不认它,故它不是边界空白
             "a b。",
             " 开头是不断行空格！",
+            // U+3000 / NBSP / 常规空格的组合,含中英混合
+            "　Hello 世界。　Second sentence.　",
+            " 　 mixed leading。normal trailing 　 ",
+            " 　混合空白。　 ",
+            "前面NBSP 后面全角　。English tail　",
             // 纯空白
             "   \t  ",
             " ",
             "\n\n",
+            "　 　",
+            "\t　 ",
+            " ",
             // 无终止符结尾
             "写一首关于大海的诗",
             "第一句。然后没有结尾",
@@ -82,6 +94,184 @@ class SentenceSplitterTest {
                     .as("split(%s) 不应产生空片段", debug(input))
                     .allSatisfy(sentence -> assertThat(sentence).isNotEmpty());
         }
+    }
+
+    // ── splitTrimmed 契约:只削边界空白,削干净 ─────────────────
+
+    /**
+     * splitTrimmed() 的契约,两条同时成立:
+     *
+     *   (C1) 无残留 —— 每个元素非空,且首尾字符都不是边界空白
+     *   (C2) 只削不改 —— 对 split() 的每个片段按同一空白定义削去首尾空白,
+     *        非空结果按顺序恰好等于 splitTrimmed();把削掉的空白原位补回
+     *        即可逐字符还原原文
+     *
+     * 【为什么定这两条】split() 的守恒不变量只管"切分本身不丢字",管不到
+     * splitTrimmed() —— 上一轮的 CJK 丢字和这一轮的 U+3000 重复是同一类
+     * 问题(切分不守恒)走的两条路径。C2 是 split() 守恒不变量在 trim 这条
+     * 路径上的对应物:允许删掉的只有边界空白,别的一个字符都不许动,防"丢失"。
+     * C1 防"重复":调用方(各规则的 preserveBoundaryWhitespace)会先按
+     * Character.isWhitespace 摘出原文首尾空白、再拼回句子列表前后;只要
+     * splitTrimmed 留下了任何按该定义算空白的首尾字符,那截空白就会被写出
+     * 两份 —— 这正是 "　今天天气很好。" 变成 "　　今天天气很好。"
+     * 的机制。
+     *
+     * 【为什么本测试自己扫一遍边界而不复用实现的方法】断言必须锚在调用方的
+     * 空白定义上,而不是锚在被测实现碰巧选了什么。下面这段扫描是照抄各规则
+     * preserveBoundaryWhitespace 的 Character.isWhitespace 循环写的:若哪天
+     * SentenceSplitter 单方面改了空白定义、与调用方重新分叉,这条测试就该红。
+     */
+    private static void assertSplitTrimmedContract(String input) {
+        List<String> segments = SentenceSplitter.split(input);
+
+        List<String> expected = new ArrayList<>();
+        StringBuilder restored = new StringBuilder();
+        for (String segment : segments) {
+            int start = 0;
+            int end = segment.length();
+            while (start < end && Character.isWhitespace(segment.charAt(start))) {
+                start++;
+            }
+            while (end > start && Character.isWhitespace(segment.charAt(end - 1))) {
+                end--;
+            }
+
+            String core = segment.substring(start, end);
+            if (!core.isEmpty()) {
+                expected.add(core);
+            }
+            // 削掉的空白原位补回 —— 逐字符还原
+            restored.append(segment, 0, start).append(core).append(segment, end, segment.length());
+        }
+
+        // (C2) 只削不改
+        assertThat(SentenceSplitter.splitTrimmed(input))
+                .as("splitTrimmed(%s) 只应削去每个片段的边界空白", debug(input))
+                .isEqualTo(expected);
+        assertThat(restored.toString())
+                .as("把 splitTrimmed 削掉的空白补回,必须还原 %s", debug(input))
+                .isEqualTo(input);
+
+        // (C1) 无残留
+        for (String sentence : SentenceSplitter.splitTrimmed(input)) {
+            assertThat(sentence)
+                    .as("splitTrimmed(%s) 不应返回空元素", debug(input))
+                    .isNotEmpty();
+            assertThat(Character.isWhitespace(sentence.charAt(0)))
+                    .as("splitTrimmed(%s) 的元素 %s 首字符仍是边界空白", debug(input), debug(sentence))
+                    .isFalse();
+            assertThat(Character.isWhitespace(sentence.charAt(sentence.length() - 1)))
+                    .as("splitTrimmed(%s) 的元素 %s 尾字符仍是边界空白", debug(input), debug(sentence))
+                    .isFalse();
+        }
+    }
+
+    @Test
+    void splitTrimmedOnlyStripsBoundaryWhitespaceAndStripsItCompletely() {
+        for (String input : CONSERVATION_SAMPLES) {
+            assertSplitTrimmedContract(input);
+        }
+    }
+
+    /**
+     * 直接钉住重复的发生路径:复刻各规则 preserveBoundaryWhitespace 的做法
+     * —— 摘出原文首尾空白、句子列表拼回中间、再把空白补回两端。若
+     * splitTrimmed 与该处的空白定义分叉,这里会立刻多出一份空白。
+     *
+     * 修复前 "　今天天气很好。" 在这条路径上会得到 "　　今天天气很好。"。
+     *
+     * 断言的是"首尾空白段与原文逐字符相同",不是整串相等:规则用单空格
+     * join 句子,句间空白本来就会被归一(这是规则既有的、与本次无关的行为),
+     * 整串相等会把那个无关行为也钉死。首尾空白段正是重复发生的位置。
+     */
+    @Test
+    void boundaryWhitespaceRoundTripDoesNotDuplicateWhitespace() {
+        String[] inputs = {
+                "　今天天气很好。",
+                "　　你好。世界！",
+                "　Hello 世界。　Second sentence.　",
+                " 　 mixed leading。normal trailing 　 ",
+                "   leading and trailing   ",
+                " 开头是不断行空格！",
+        };
+
+        for (String input : inputs) {
+            String rebuilt = rebuildLikeRules(input);
+            assertThat(leadingWhitespaceOf(rebuilt))
+                    .as("%s 拼回后首部空白被写了两份:%s", debug(input), debug(leadingWhitespaceOf(rebuilt)))
+                    .isEqualTo(leadingWhitespaceOf(input));
+            assertThat(trailingWhitespaceOf(rebuilt))
+                    .as("%s 拼回后尾部空白被写了两份:%s", debug(input), debug(trailingWhitespaceOf(rebuilt)))
+                    .isEqualTo(trailingWhitespaceOf(input));
+        }
+
+        // 单句输入没有句间 join,可以直接整串比对
+        assertThat(rebuildLikeRules("　今天天气很好。")).isEqualTo("　今天天气很好。");
+    }
+
+    private static String leadingWhitespaceOf(String text) {
+        int end = 0;
+        while (end < text.length() && Character.isWhitespace(text.charAt(end))) {
+            end++;
+        }
+        return text.substring(0, end);
+    }
+
+    private static String trailingWhitespaceOf(String text) {
+        int start = text.length();
+        while (start > 0 && Character.isWhitespace(text.charAt(start - 1))) {
+            start--;
+        }
+        return text.substring(start);
+    }
+
+    /** 照抄各规则 preserveBoundaryWhitespace 的边界扫描 + 单空格 join。 */
+    private static String rebuildLikeRules(String input) {
+        int leadingEnd = 0;
+        while (leadingEnd < input.length() && Character.isWhitespace(input.charAt(leadingEnd))) {
+            leadingEnd++;
+        }
+
+        int trailingStart = input.length();
+        while (trailingStart > leadingEnd && Character.isWhitespace(input.charAt(trailingStart - 1))) {
+            trailingStart--;
+        }
+
+        String middle = String.join(" ", SentenceSplitter.splitTrimmed(input));
+        return input.substring(0, leadingEnd) + middle + input.substring(trailingStart);
+    }
+
+    /**
+     * U+3000 是边界空白(被削),NBSP 不是(留在句内)—— 两者与
+     * Character.isWhitespace 的判定一致,这正是契约要求的"同一套定义"。
+     */
+    @Test
+    void fullWidthSpaceIsBoundaryWhitespaceWhileNbspIsNot() {
+        assertThat(SentenceSplitter.isBoundaryWhitespace('　')).isTrue();
+        assertThat(SentenceSplitter.isBoundaryWhitespace(' ')).isTrue();
+        assertThat(SentenceSplitter.isBoundaryWhitespace('\t')).isTrue();
+        assertThat(SentenceSplitter.isBoundaryWhitespace(' ')).isFalse();
+
+        assertThat(SentenceSplitter.splitTrimmed("　今天天气很好。")).containsExactly("今天天气很好。");
+        assertThat(SentenceSplitter.splitTrimmed("第一句。　第二句。"))
+                .containsExactly("第一句。", "第二句。");
+        assertThat(SentenceSplitter.splitTrimmed(" 　 mixed leading。normal trailing 　 "))
+                .containsExactly("mixed leading。", "normal trailing");
+
+        // NBSP 不是边界空白:首尾的它必须原样留着,否则调用方补不回来
+        assertThat(SentenceSplitter.splitTrimmed(" 开头是不断行空格！"))
+                .containsExactly(" 开头是不断行空格！");
+        assertThat(SentenceSplitter.splitTrimmed(" 　混合空白。　 "))
+                .containsExactly(" 　混合空白。", " ");
+        assertThat(SentenceSplitter.splitTrimmed("a b。")).containsExactly("a b。");
+    }
+
+    @Test
+    void mixedChineseEnglishAndWhitespaceKindsAreSplitAndStripped() {
+        assertThat(SentenceSplitter.splitTrimmed("　Hello 世界。　Second sentence.　"))
+                .containsExactly("Hello 世界。", "Second sentence.");
+        assertThat(SentenceSplitter.splitTrimmed("前面NBSP 后面全角　。English tail　"))
+                .containsExactly("前面NBSP 后面全角　。", "English tail");
     }
 
     // ── 与旧正则的关系:契约已变更 ─────────────────────────────
@@ -150,6 +340,33 @@ class SentenceSplitterTest {
 
         assertThat(String.join("", supersededSplit("真的吗？！"))).isEqualTo("真的吗？");
         assertThat(supersededSplit("？！")).isEmpty();
+    }
+
+    /**
+     * 同理钉住 splitTrimmed 被替换掉的旧实现:String.trim() 只削 <= U+0020,
+     * 不认 U+3000,于是全角空格留在句首 —— 而调用方认它是边界空白、会再补
+     * 写一份。这是 (C1) 无残留 契约的由来。
+     */
+    private static List<String> supersededTrimmedSplit(String text) {
+        List<String> result = new ArrayList<>();
+        for (String sentence : SentenceSplitter.split(text)) {
+            String trimmed = sentence.trim();
+            if (!trimmed.isEmpty()) {
+                result.add(trimmed);
+            }
+        }
+        return result;
+    }
+
+    @Test
+    void supersededTrimLeftFullWidthSpaceInPlaceWhichIsWhyTheContractExists() {
+        assertThat(supersededTrimmedSplit("　今天天气很好。"))
+                .containsExactly("　今天天气很好。");
+        assertThat(supersededTrimmedSplit("　")).containsExactly("　");
+
+        assertThat(SentenceSplitter.splitTrimmed("　今天天气很好。"))
+                .containsExactly("今天天气很好。");
+        assertThat(SentenceSplitter.splitTrimmed("　")).isEmpty();
     }
 
     // ── 连续终止符:新契约 = 归并到前一句 ─────────────────────
@@ -233,6 +450,13 @@ class SentenceSplitterTest {
     void whitespaceOnlyInputStaysWholeForSplitAndIsEmptyForTrimmed() {
         assertThat(SentenceSplitter.split("   \t  ")).containsExactly("   \t  ");
         assertThat(SentenceSplitter.splitTrimmed("   \t  ")).isEmpty();
+
+        assertThat(SentenceSplitter.split("　 　")).containsExactly("　 　");
+        assertThat(SentenceSplitter.splitTrimmed("　 　")).isEmpty();
+        assertThat(SentenceSplitter.splitTrimmed("\t　 ")).isEmpty();
+
+        // NBSP 不是边界空白,纯 NBSP 输入不算空白句,必须保留
+        assertThat(SentenceSplitter.splitTrimmed(" ")).containsExactly(" ");
     }
 
     /** 把不可见字符转成可读形式,断言失败时能直接看出是哪个空白character。 */

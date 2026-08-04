@@ -28,16 +28,34 @@ import java.util.regex.Pattern;
  *
  *   提供两个入口:
  *     split()        —— 原样切分,保留每句的原始内容(含边界空白)和终止符
- *     splitTrimmed() —— 切分后 trim 并丢弃空白句,对应现有规则消费句子
- *                        列表前的通用预处理
+ *     splitTrimmed() —— 切分后削去边界空白并丢弃空白句,对应现有规则消费
+ *                        句子列表前的通用预处理
+ *
+ *   【splitTrimmed 契约:只削边界空白,削干净】对任意输入同时成立两条:
+ *
+ *     (C1) 无残留 —— 返回的每个元素都非空,且首尾字符都不是边界空白
+ *     (C2) 只削不改 —— 把 split() 的每个片段按同一空白定义削去首尾空白,
+ *          非空结果按顺序恰好等于 splitTrimmed() 的返回;把削掉的空白
+ *          原位补回即可逐字符还原原文
+ *
+ *   这两条合起来堵的是同一类"切分不守恒":C2 防丢失(削掉的必须是空白、
+ *   且只能是边界的那一段),C1 防重复。重复是这样发生的:调用方
+ *   (各规则的 preserveBoundaryWhitespace)先按 Character.isWhitespace
+ *   摘出原文首尾空白、再拼回句子列表前后。若 splitTrimmed 削空白的定义
+ *   比调用方窄,那截空白就既留在句首、又被调用方补写一遍。
+ *
+ *   因此空白定义必须与调用方同源,统一收敛到本类的 isBoundaryWhitespace
+ *   (即 Character.isWhitespace)。原实现用 String.trim()(只削 <= U+0020)
+ *   ——它不认 U+3000 全角空格,而调用方认,"　今天天气很好。" 于是被写成
+ *   "　　今天天气很好。"。注意 NBSP(U+00A0)方向相反:两边都不认它是空白,
+ *   它始终留在句子内部、不会被摘出也不会被补写,故一致、不会重复。
  *
  * 【未来升级方向】
  *   - (已完成)连续终止符归并到前一句 —— 由上述守恒不变量落实
- *   - splitTrimmed() 用的是 String.trim()(只削 <= U+0020),与调用方
- *     按 Character.isWhitespace 判定边界空白的逻辑不一致:U+3000 全角
- *     空格能被调用方识别为边界、却留在句首,会被重复写出一份。改用
- *     String.strip() 可对齐,但那是 splitTrimmed() 的另一次契约变更,
- *     需与各规则的边界空白处理一并评估
+ *   - (已完成)splitTrimmed 与边界空白处理统一空白定义
+ *   - 各规则的 preserveBoundaryWhitespace 各自内联了一遍
+ *     Character.isWhitespace 扫描循环,应改调 isBoundaryWhitespace,
+ *     让"什么是边界空白"在代码里也只有一处定义(本轮不动规则文件)
  *   - 处理英文缩写(e.g. / Dr. / U.S.)和小数点,避免误切
  *   - 支持省略号(…… / ...)与换行作为软分句边界
  *   - 各规则接入本类后,删除其内联的 SENTENCE_PATTERN 常量
@@ -80,17 +98,46 @@ public final class SentenceSplitter {
     }
 
     /**
-     * 切分并 trim,丢弃空白句 —— 现有规则消费句子列表前的通用预处理。
+     * 切分并削去每句的边界空白,丢弃空白句 —— 现有规则消费句子列表前的
+     * 通用预处理。满足类注释里的 (C1) 无残留 / (C2) 只削不改。
      */
     public static List<String> splitTrimmed(String text) {
         List<String> result = new ArrayList<>();
         for (String sentence : split(text)) {
-            String trimmed = sentence.trim();
-            if (!trimmed.isEmpty()) {
-                result.add(trimmed);
+            String stripped = stripBoundaryWhitespace(sentence);
+            if (!stripped.isEmpty()) {
+                result.add(stripped);
             }
         }
         return result;
+    }
+
+    /**
+     * "什么算边界空白"的唯一定义 —— splitTrimmed() 与各规则的
+     * preserveBoundaryWhitespace 必须共用它,否则一方摘出、另一方保留的
+     * 那截空白会被写出两份(见类注释)。
+     *
+     * 采用 Character.isWhitespace:它认全角空格 U+3000、不认 NBSP
+     * U+00A0,与调用方现有的边界扫描逐字符一致。
+     */
+    public static boolean isBoundaryWhitespace(char c) {
+        return Character.isWhitespace(c);
+    }
+
+    /**
+     * 按 isBoundaryWhitespace 削去首尾空白。行为等同 String.strip(),
+     * 但刻意走本类的谓词而非依赖 JDK 的巧合一致,让空白定义只有一处。
+     */
+    private static String stripBoundaryWhitespace(String sentence) {
+        int start = 0;
+        int end = sentence.length();
+        while (start < end && isBoundaryWhitespace(sentence.charAt(start))) {
+            start++;
+        }
+        while (end > start && isBoundaryWhitespace(sentence.charAt(end - 1))) {
+            end--;
+        }
+        return sentence.substring(start, end);
     }
 
 }
