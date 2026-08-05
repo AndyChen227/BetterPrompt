@@ -80,6 +80,26 @@
     "prompt": "我怎么知道什么时候用green，什么时候用divergence，什么时候用stokes"
   },
   {
+    "id": "real-zh-017",
+    "source": "real-zh",
+    "prompt": "帮我把这段话改写得通顺一点，但是「最小生成树」和「并查集」这两个词要原样保留，别换成别的说法"
+  },
+  {
+    "id": "real-zh-018",
+    "source": "real-zh",
+    "prompt": "帮我把这段代码注释改得专业一点。变量名 “maxDepth”，“visited” 要原样保留，也不要翻译成 “已访问”。"
+  },
+  {
+    "id": "real-zh-019",
+    "source": "real-zh",
+    "prompt": "我在看《算法导论》第22章，图的深度优先搜索那部分没看懂，可以结合书里的例子给我讲一下吗"
+  },
+  {
+    "id": "real-zh-020",
+    "source": "real-zh",
+    "prompt": "　　麻烦帮我看看这道电路题，我算出来的电流方向和答案是反的，是不是我一开始参考方向就设错了"
+  },
+  {
     "id": "stress-en-001",
     "source": "stress-en",
     "prompt": "Hello! I was wondering if you could basically explain recursion to me. I hope this helps. Thanks in advance!"

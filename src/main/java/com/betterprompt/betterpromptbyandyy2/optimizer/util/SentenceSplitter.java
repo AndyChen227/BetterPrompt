@@ -66,6 +66,32 @@ public final class SentenceSplitter {
     private static final String TERMINATORS = ".!?。！？；";
 
     /**
+     * 正则里"空白"的唯一定义 —— 与 isBoundaryWhitespace 同源。
+     *
+     * <p>Java 正则的 {@code \s} 默认只认 ASCII 的五个空白字符，【不认】全角空格
+     * U+3000；而 Character.isWhitespace 认它。两者在纯英文下等价，一旦输入含中文
+     * 就分叉：同一段文本，谓词说"这是空白"、正则说"这不是空白"。
+     *
+     * <p>{@code \p{javaWhitespace}} 直接映射到 Character.isWhitespace，
+     * 因此它与 isBoundaryWhitespace 不是"碰巧一致"，而是同一个定义的两种写法。
+     * 各规则里语言无关的空白归一化（{@code replaceAll(WHITESPACE + "+", " ")}）
+     * 必须走这个常量，不要再内联写 {@code \s}。
+     *
+     * <p>不适用场景：纯英文短语模板里的 {@code \s+}（如 {@code be\s+concise}）
+     * 保持原样 —— 那里两个英文单词之间不可能出现全角空格，换成本常量只是噪音。
+     */
+    public static final String WHITESPACE = "\\p{javaWhitespace}";
+
+    /**
+     * 正则里"句子终止符"的唯一定义 —— 与 isTerminator 同源，直接由 TERMINATORS 拼出。
+     *
+     * <p>用于"剥掉句尾终止符"这类归一化。旧实现各处内联写死 {@code [.!?]+$}，
+     * 只认 ASCII 三个符号，于是中文的「递归是什么？」和「递归是什么」洗出来是
+     * 两个不同的键，仅差一个句尾标点的中文重复句去重不了。
+     */
+    public static final String TERMINATOR_CLASS = "[" + TERMINATORS + "]";
+
+    /**
      * 分句正则,两个分支覆盖字符串中的任意位置,因而切分守恒:
      *   [^T]+[T]*  —— 正文 + 其后紧跟的整串终止符(连续终止符归并到本句)
      *   [T]+       —— 前面没有正文的落单终止符串(如整段开头的 "？！")

@@ -5,6 +5,7 @@ import com.betterprompt.betterpromptbyandyy2.model.StepResult;
 import com.betterprompt.betterpromptbyandyy2.optimizer.Rule;
 import com.betterprompt.betterpromptbyandyy2.optimizer.TokenCounter;
 import com.betterprompt.betterpromptbyandyy2.optimizer.util.ProtectedTextProcessor;
+import com.betterprompt.betterpromptbyandyy2.optimizer.util.SentenceSplitter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,31 +56,35 @@ public class ChineseFillerRemovalRule implements Rule {
 
     // ── 通用边界字符集 ─────────────────────────────────────────
     // 中文和半角标点、常见分句符与空白;供各删除模式的"分句边界"判断复用。
-    private static final String BOUNDARY_CLASS = "[，。！？：；、,.!?:;\\s]";
+    // \s 不认全角空格 U+3000，而中文常见的"　　首行缩进"正是它 —— 缩进一出现，
+    // 句首礼貌前缀就匹配不上边界，客套删不掉。统一改用 SentenceSplitter.WHITESPACE
+    // （= \p{javaWhitespace}，与 Character.isWhitespace 逐字符一致）。
+    private static final String BOUNDARY_CLASS =
+        "[，。！？：；、,.!?:;" + SentenceSplitter.WHITESPACE + "]";
 
     // ── LOW 层:独立客套 ───────────────────────────────────────
     //
     // 自谦:必须出现在句首或紧跟分句边界,后面同样要以边界终止,
     // 才视为"独立自谦",避免误伤 "我是一个愚蠢的学生的家长" 这类整句。
     private static final Pattern LOW_SELF_DEPRECATION = Pattern.compile(
-        "(^|" + BOUNDARY_CLASS + ")\\s*"
+        "(^|" + BOUNDARY_CLASS + ")" + SentenceSplitter.WHITESPACE + "*"
         + "(我是一个愚蠢的学生|我是个笨学生|我比较笨|我可能问得比较蠢)"
         + "(?=" + BOUNDARY_CLASS + "|$)"
-        + "[，。！？,.!?]?\\s*"
+        + "[，。！？,.!?]?" + SentenceSplitter.WHITESPACE + "*"
     );
 
     // 独立开场:同上,只有作为"整句开头 + 边界收尾"时才删除。
     private static final Pattern LOW_INDEP_OPENER = Pattern.compile(
-        "(^|" + BOUNDARY_CLASS + ")\\s*"
+        "(^|" + BOUNDARY_CLASS + ")" + SentenceSplitter.WHITESPACE + "*"
         + "(我有一个问题|我想问一下|我想请教一下|请问一下)"
         + "(?=" + BOUNDARY_CLASS + "|$)"
-        + "[，。！？,.!?]?\\s*"
+        + "[，。！？,.!?]?" + SentenceSplitter.WHITESPACE + "*"
     );
 
     // 结尾客套:任意分句边界后 + 常见结尾谢意 + 可选终结符,收尾必须是分句边界或 EOS。
     // 长短语(谢谢啦/谢谢你)排在短短语(谢谢)前,避免被吞成子串。
     private static final Pattern LOW_CLOSING = Pattern.compile(
-        "(^|" + BOUNDARY_CLASS + ")\\s*"
+        "(^|" + BOUNDARY_CLASS + ")" + SentenceSplitter.WHITESPACE + "*"
         + "(谢谢啦|谢谢你|多谢|谢谢|辛苦了|拜托了|麻烦你了|麻烦了)"
         + "[!！。.？?]?"
         + "(?=" + BOUNDARY_CLASS + "|$)"
@@ -91,9 +96,9 @@ public class ChineseFillerRemovalRule implements Rule {
     // "麻烦(?!你?了)" 用负向前视避免误吃 "麻烦你了 / 麻烦了" 这类结尾客套,
     // 结尾客套应由 LOW_CLOSING 完整删除,不能被 MID 拆成 "你了 / 了"。
     private static final Pattern MID_POLITE_PREFIX = Pattern.compile(
-        "(^|" + BOUNDARY_CLASS + ")\\s*"
+        "(^|" + BOUNDARY_CLASS + ")" + SentenceSplitter.WHITESPACE + "*"
         + "(请|麻烦(?!你?了)|劳驾|帮我)"
-        + "(?=[^，。！？：；、,.!?:;\\s\\n])"
+        + "(?=[^，。！？：；、,.!?:;\\n" + SentenceSplitter.WHITESPACE + "])"
     );
 
     // ── HIGH 层:礼貌包裹壳 ──────────────────────────────────
@@ -102,7 +107,7 @@ public class ChineseFillerRemovalRule implements Rule {
     // 中间 X 至少 2 个字符,且不能跨越分句边界;删除时只丢外壳,保留 X 本身。
     // 长壳排在短壳前,避免 "可以" 抢先匹配掉 "你可以" 前缀。
     private static final Pattern HIGH_POLITE_SHELL = Pattern.compile(
-        "(^|" + BOUNDARY_CLASS + ")\\s*"
+        "(^|" + BOUNDARY_CLASS + ")" + SentenceSplitter.WHITESPACE + "*"
         + "(你可以|你知道|你能|能不能|可以)"
         + "([^，。！？：；、,.!?:;\\n]{2,}?)"
         + "吗[?？。！!]?"
@@ -186,8 +191,8 @@ public class ChineseFillerRemovalRule implements Rule {
         }
 
         // 只清理因本规则删除而产生的残余标点/空白,不做通用标点规范化。
-        result = result.replaceAll("^[\\s，,]+", "");
-        result = result.replaceAll("[\\s，,]+$", "");
+        result = result.replaceAll("^[" + SentenceSplitter.WHITESPACE + "，,]+", "");
+        result = result.replaceAll("[" + SentenceSplitter.WHITESPACE + "，,]+$", "");
         result = result.replaceAll("([，,])[，,]+", "$1");
 
         return result;

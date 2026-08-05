@@ -130,7 +130,7 @@ public class InstructionConflictDetectorRule implements Rule {
     }
 
     private List<String> splitSentences(String text) {
-        String normalized = text.trim().replaceAll("\\s+", " ");
+        String normalized = text.trim().replaceAll(SentenceSplitter.WHITESPACE + "+", " ");
         // 内联正则时代需要"切不出句子就整体当一句"的兜底(旧正则 [^.!?]+[.!?]? 匹配
         // 不了纯终止符串如 "...")。SentenceSplitter 守恒,非空输入必产出非空句子列表,
         // 兜底不再可达;为空只可能是输入本就是空白,此时也确实没有指令可检测。

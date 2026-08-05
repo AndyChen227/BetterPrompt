@@ -98,6 +98,17 @@ class ChineseFillerRemovalRuleTest {
         assertThat(output).isEqualTo("解释一下 \"谢谢你\" 的语气");
     }
 
+    @Test
+    void removesPolitePrefixWhenLineStartsWithFullWidthSpaceIndent() {
+        String input = "　　请解释一下递归";
+
+        StepResult step = rule.apply(input, midAggressivenessConfig());
+
+        assertThat(step.getOutputText()).doesNotContain("请");
+        assertThat(step.getOutputText()).contains("解释一下递归");
+        assertThat(step.getChanges()).anyMatch(change -> change.contains("删除礼貌前缀: '请'"));
+    }
+
     private RuleConfig lowAggressivenessConfig() {
         RuleConfig config = new RuleConfig();
         config.setEnabled(true);

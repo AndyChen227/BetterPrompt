@@ -208,7 +208,7 @@ Level 2 execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicato
 
 **Shared utility layer.** Two classes under `optimizer/util/` sit beside the rules rather than inside the pipeline. They are not `Rule` implementations, are not registered in `RuleRegistryConfig`, and have no frontend rule card — they are cross-cutting capabilities that individual rules depend on:
 
-- `ProtectedTextProcessor` — decides which regions (fenced code blocks, inline code, quoted text) must be preserved byte-for-byte
+- `ProtectedTextProcessor` — decides which regions (fenced code blocks, inline code, quoted text) must be preserved byte-for-byte. Since v1.9.1 its quote delimiters are classified by whether the opening and closing marks differ rather than by language, so CJK quotation marks are recognized (see the Protected Text Safety Layer section)
 - `SentenceSplitter` (v1.9.0) — decides where sentences end. It replaced five byte-identical copies of the inline regex `[^.!?]+[.!?]?` that were previously duplicated across `DuplicateSentenceRemoverRule`, `ConstraintDeduplicatorRule`, `OutputFormatDeduplicatorRule`, `InstructionConflictDetectorRule`, and `SentenceBudgetRule`. Its terminator set spans both languages (`.!?。！？；`), so extending sentence-splitting behaviour is a single-point change instead of five parallel edits
 
 `SentenceSplitter` exposes two entry points and two predicates:
@@ -219,6 +219,10 @@ Level 2 execution order: `OutputFormatDeduplicatorRule → ConstraintDeduplicato
 | `splitTrimmed(String)` | Split, strip boundary whitespace, drop blank sentences — the preprocessing every consuming rule needs |
 | `isBoundaryWhitespace(char)` | The single definition of "what counts as boundary whitespace" (`Character.isWhitespace`) |
 | `isTerminator(char)` | The single definition of "what counts as a sentence terminator" |
+| `WHITESPACE` (v1.9.1) | `"\p{javaWhitespace}"` — the regex-layer spelling of the same definition as `isBoundaryWhitespace` |
+| `TERMINATOR_CLASS` (v1.9.1) | `"[" + TERMINATORS + "]"` — the regex-layer spelling of the same set as `isTerminator` |
+
+The two constants exist because v1.9.0 established the predicates as the single definition, but the rules' regex layer still spelled out `\s` and `[.!?]` inline — two layers free to diverge, and they had: Java's `\s` does not match the full-width space `U+3000` while `Character.isWhitespace` does. v1.9.1 wired the constants into the five language-neutral normalization points (`splitSentences` in `ConstraintDeduplicatorRule` / `InstructionConflictDetectorRule` / `OutputFormatDeduplicatorRule` / `SentenceBudgetRule`, and `normalizeSentence` in `DuplicateSentenceRemoverRule`) plus every regex in `ChineseFillerRemovalRule`. Three `split("\\s+")` call sites — `TokenCounter.wordCount`, `LengthControlRule`, and `DuplicatePhraseReducerRule` — were deliberately left alone: changing them moves complexity thresholds and truncation budgets, and since Chinese has no spaces, adding `U+3000` would not fix them anyway. Those need a word segmenter, not a wider character class.
 
 `split(...)` holds a **lossless invariant**: `String.join("", split(text)).equals(text)`. Consecutive terminators are merged into the preceding sentence (`真的吗？！` survives intact) and a leading run of terminators forms its own segment. `splitTrimmed(...)` carries two written contracts: **(C1) no residue** — every returned element is non-empty and neither boundary character is whitespace; **(C2) strip only, never alter** — the stripped whitespace can be put back verbatim to reconstruct the original text character for character. Together they close both directions of "the split didn't conserve the input": C2 blocks loss, C1 blocks duplication.
 
@@ -526,9 +530,20 @@ Skips Markdown fenced code blocks, inline code, and quoted text through `Protect
 
 `ProtectedTextProcessor` is a shared safety utility used by the high-risk text transformation rules, including the protected Level 1 path, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`. It is not a frontend-visible rule card and not an independent pipeline rule.
 
-Current scope: fenced code blocks using triple backticks, inline code wrapped in single backticks, and quoted text. Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, and curly single quotes. These protected regions are preserved byte-for-byte while normal natural-language text outside those regions can still be optimized.
+Current scope: fenced code blocks using triple backticks, inline code wrapped in single backticks, and quoted text. Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, curly single quotes, and — since v1.9.1 — the CJK quotation marks `「」`, `『』`, and `《》`. These protected regions are preserved byte-for-byte while normal natural-language text outside those regions can still be optimized.
 
 Quoted text protection prevents optimization rules from modifying user-provided quoted examples, source sentences, or quoted phrases. It supports simple escaped quotes, avoids treating apostrophes in words such as `Don't` as quote delimiters, and deliberately leaves unclosed quotes unprotected so later normal text is not swallowed by a mistaken protected region. This is a safety-layer upgrade, not a separate optimization rule.
+
+**Quote classification (v1.9.1).** Delimiters are split by whether the opening and closing marks are the *same character*, not by language:
+
+| Class | Delimiters | Boundary check |
+|-------|-----------|----------------|
+| A — unambiguous pairs | `「」` `『』` `《》` `“”` | Skipped entirely. The character itself already says whether it opens or closes, so a boundary heuristic adds no information and can only reject valid pairs |
+| B — same-character pairs | `"` `'` `‘’` | Boundary heuristic retained, with the allow-list widened to CJK ideographs, CJK punctuation, and full-width characters |
+
+`‘’` is the deliberate exception in class B: `’` doubles as an apostrophe in English (`don't`, `isn't`), so treating it as an unambiguous closer would end the quote in `I said ‘it isn't so’` at `isn'`.
+
+Class A uses **nearest-match pairing**: if the scanner meets the same opening mark again before finding a closer, it resets the start to the newer position. First-match pairing would let one mistyped opening mark pair with a distant closer and silently mark everything in between as protected — a single typo would make the rest of the prompt immune to every rule, with no visible signal.
 
 Current protected rules: `FillerRemovalRule`, `CaseNormalizerRule`, `StructureMinimizerRule`, `DuplicateSentenceRemoverRule`, `DuplicatePhraseReducerRule`, `PunctuationNormalizerRule`, `NumberNormalizerRule`, `SemanticCompressorRule`, `FormatControlRule`, `ConstraintDeduplicatorRule`, and `InstructionConflictDetectorRule`.
 
@@ -623,7 +638,9 @@ Replaces verbose, human-readable formatting instructions with their compact symb
 
 v1.9.0 gave five rules the ability to split Chinese text into real sentences. It did not give them the ability to *recognize* Chinese instructions. `FORMAT_PATTERNS`, `CONSTRAINT_PATTERNS`, and `INSTRUCTION_PATTERNS` are still English-only word lists, so a correctly split Chinese sentence still matches nothing and recall on pure-Chinese input remains 0. This is the largest remaining gap after the `SentenceSplitter` work and is the next version's main target; see the risk table in `DEVLOG.md`.
 
-Two related gaps are recorded but not yet fixed: `ProtectedTextProcessor` does not recognize the Chinese corner brackets `「」` (confirmed to cause wrong deletions), and the `replaceAll("\\s+", " ")` normalization inside several rules uses a `\s` that does not match the full-width space `U+3000`, which disagrees with `SentenceSplitter.isBoundaryWhitespace`.
+Two related gaps recorded here previously were closed in v1.9.1: `ProtectedTextProcessor` now recognizes the CJK quotation marks (`「」`, `『』`, `《》`), and the `replaceAll("\\s+", " ")` normalization inside the five language-neutral rules now uses `SentenceSplitter.WHITESPACE`, which is the same definition as `isBoundaryWhitespace`. Three `split("\\s+")` sites remain by design (`TokenCounter.wordCount`, `LengthControlRule`, `DuplicatePhraseReducerRule`) — they need a word segmenter rather than a wider whitespace class.
+
+Note on measurement: v1.9.1's correctness fixes contributed **exactly zero** to the benchmark, verified by an A/B run (see the Benchmark section). Across the 20 real Chinese samples, neither the Chinese-quote protection path nor the full-width-terminator deduplication path fires even once, so the current dataset cannot demonstrate these fixes at all.
 
 ---
 
@@ -1044,11 +1061,32 @@ The benchmark was upgraded to group results by language and to keep real data an
 
 Old non-grouped `benchmark-results.json` files still render on Page 5 as a single group, so the frontend degrades gracefully.
 
+### Update (v1.9.1) — a measured zero, and how it was established
+
+The `real-zh` group was extended from 16 to 20 samples (`real-zh-017`–`020`), each targeting one scenario the protection layer used to fail on: `「」` preservation, `“”` followed by full-width punctuation, `《》` book-title marks, and a full-width-space indent combined with a polite prefix.
+
+| Group | Metric | v1.9.0 → v1.9.1 |
+|-------|--------|-----------------|
+| `stress-en` | Total tokens saved 27, Avg 38.0%, Median 38.2%, Max 55.6% | All four unchanged, digit for digit |
+| `real-zh` | Total tokens saved | 15 → 25 |
+| `real-zh` | Avg compression rate | 3.6% → 4.3% |
+| All samples | Total tokens saved / Avg | 42 → 52 tokens, 10.5% → 9.9% (a mixed figure, recorded only — not to be interpreted) |
+
+**Attribution experiment.** To establish where the `real-zh` gain came from, an A/B run was performed: the new dataset was kept, the 8 changed `src/main` files were `git stash`ed back to their previous versions, and `mvnw clean test` forced a full recompile before re-running the benchmark. The reports came out **byte-identical apart from the `Generated` timestamp** — same 25 total tokens saved, same 6/20 for Chinese Filler Removal.
+
+**Conclusion: this version's code fixes contributed exactly 0 to the benchmark.** The 15 → 25 improvement comes entirely from polite prefixes carried by the 4 new samples, and has nothing to do with the code changes.
+
+That zero says two things at once. It confirms the changes broke no existing behaviour (zero cost), and it confirms the current dataset cannot detect the defects this version fixed (zero gain) — across the 20 real Chinese samples, the Chinese-quote protection path and the full-width-terminator deduplication path each fire zero times.
+
+Method note: the first attempt at this A/B omitted `clean`, so Maven reported *Nothing to compile* because build products from the new code were still sitting in `target/`. The two identical reports were a caching artefact and proved nothing; the conclusion only holds for the re-run with `clean`. Recorded here for whoever repeats this.
+
+This outcome matches what v1.9.0's DEVLOG predicted in advance: the pattern word lists are still English-only, recall on pure-Chinese input is still 0, and a correctness patch was not expected to lift the Chinese compression rate.
+
 ---
 
 ## Roadmap
 
-> **Two independent version schemes.** The `vX.Y.Z` numbers below are *documentation* versions tracking feature evolution under the `major.minor.patch` convention fixed in the 2026/5/1 decision log; git tags run on a separate, independently incrementing counter, so the two never line up — documentation **v1.9.0** corresponds to git tag **v1.1.6**. The tag history predates that convention (and includes a legacy `v3.0` tag from before it), and when the documentation numbering was unified on 2026/5/1 the existing tags were deliberately kept rather than rewritten: republished tags would break every existing reference for no functional gain. A tag number lower than the documentation version therefore does not mean the repository is behind.
+> **Two independent version schemes.** The `vX.Y.Z` numbers below are *documentation* versions tracking feature evolution under the `major.minor.patch` convention fixed in the 2026/5/1 decision log; git tags run on a separate, independently incrementing counter, so the two never line up — documentation **v1.9.1** corresponds to git tag **v1.1.7**. The tag history predates that convention (and includes a legacy `v3.0` tag from before it), and when the documentation numbering was unified on 2026/5/1 the existing tags were deliberately kept rather than rewritten: republished tags would break every existing reference for no functional gain. A tag number lower than the documentation version therefore does not mean the repository is behind.
 
 - [x] v1.0.0–v1.2.0 — Spring Boot project scaffold, REST API skeleton, Level 1 & 2 rules, Prompt Generator, three-page SPA (tag: v1.0.4)
 - [x] v1.3.0 — Quality Check feature (OpenAI-powered side-by-side comparison)
@@ -1075,6 +1113,7 @@ Old non-grouped `benchmark-results.json` files still render on Page 5 as a singl
 - [x] v1.8.3 — Language-grouped benchmarking: dataset extended with 4 synthetic English stress samples (`stress-en`) alongside the 16 real Chinese prompts (`real-zh`); `BenchmarkHarness` aggregates per language group into a `groups` structure (each with its own `overall` / `byRule` / `perPrompt`) plus a separate `totalOverall`; Page 5 renders one panel per group with a synthetic-sample warning, sortable/collapsible tables, and graceful fallback for old non-grouped JSON. Real vs synthetic numbers are reported separately (real Chinese 3.6% honest baseline, synthetic English 38.0% validation-only)
 - [x] v1.8.4 — Repository credibility cleanup (no new user-facing feature): removed a stray `tatus` file accidentally committed via a mistyped `git status` redirect; added `* text=auto` to `.gitattributes` to eliminate cross-platform CRLF noise (a fresh clone on Linux/macOS previously showed 8 files / 6914 line changes with zero real content difference); upgraded Spring Boot 3.2.12 → 3.5.16 so `pom.xml` matches the 3.5 already documented in the badge and Tech Stack table (zero code change, all 83 tests passing); added `ChineseFillerRemovalRuleTest` (9 tests) covering the three cumulative tiers, the language gate, the `麻烦(?!你?了)` lookahead boundary, and the do-not-delete list — closing the project's only untested rule and taking the suite from 83 to 92 tests. No rule / engine / model / frontend change
 - [x] v1.9.0 — Shared `SentenceSplitter` utility (`optimizer/util/`, a sibling of `ProtectedTextProcessor` — not a pipeline rule, not registered, no rule card): replaced five byte-identical copies of the inline regex `[^.!?]+[.!?]?` and widened the terminator set from ASCII `.!?` to `.!?。！？；`, so `DuplicateSentenceRemoverRule`, `ConstraintDeduplicatorRule`, `OutputFormatDeduplicatorRule`, `InstructionConflictDetectorRule`, and `SentenceBudgetRule` all gained Chinese sentence splitting in one change. Three of them went from a complete no-op on Chinese input to working; the conflict detector's verdicts are unchanged but its evidence narrowed from the whole paragraph to the exact matching sentence (detect-only contract explicitly asserted); Sentence Budget additionally collapsed a second ASCII-only terminator check so Chinese and English ellipsis output no longer diverge. Two conservation regressions were found and fixed along the way — full-width terminators being silently dropped (fixed by the invariant `String.join("", split(text)).equals(text)`) and `U+3000` being duplicated (fixed by making `isBoundaryWhitespace` the single whitespace definition, plus two written `splitTrimmed` contracts); both fixes were mutation-verified by temporarily restoring the old implementation to confirm the tests actually go red. Added `SentenceSplitterTest` (20) and `SentenceBudgetRuleTest` (11, closing another zero-coverage rule), taking the suite from 92 to 123 tests. No engine / model / config / frontend change; pattern word lists deliberately untouched
+- [x] v1.9.1 — Correctness-only release fixing three cases of "an ASCII-only definition leaking into the Chinese path". (1) `ProtectedTextProcessor`'s quote delimiters are now classified by whether the opening and closing marks differ, not by language: class A (`「」` `『』` `《》` `“”`) skips the boundary check entirely, class B (`"` `'`) keeps the heuristic with its allow-list widened to CJK ideographs, CJK punctuation, and full-width characters; `‘’` stays in class B because `’` doubles as an English apostrophe. Before this, `「」` `『』` `《》` were not recognized at all, and `“”` failed whenever the closer was followed by full-width punctuation or a Chinese character — the layer only worked when a closer was followed by ASCII punctuation or ended the string. (2) Class A pairs by nearest match rather than first match, so one mistyped opening mark cannot silently mark the rest of the prompt as protected and immune to every rule. (3) `SentenceSplitter` exports `WHITESPACE` (`\p{javaWhitespace}`, the same definition as `isBoundaryWhitespace`) and `TERMINATOR_CLASS`, wired into the five language-neutral normalization points plus every regex in `ChineseFillerRemovalRule`, extending v1.9.0's single-definition principle from the predicate layer to the regex layer; three `split("\\s+")` sites were deliberately left alone as they need a word segmenter. 12 tests added (10 of them red when written, green after the implementation), taking the suite from 123 to 135. Benchmark impact was **measured at exactly zero** via a `git stash` + `mvnw clean test` A/B run — the `real-zh` gain of 15 → 25 tokens comes entirely from the 4 new dataset samples, not from the code. Also folded in `SentenceBudgetRuleTest.java`, which was left untracked when v1.9.0 was committed and therefore absent from tag v1.1.6
 
 Future upgrade candidates:
 
@@ -1091,7 +1130,7 @@ Future upgrade candidates:
 | Quality Check refinement | Improve evaluation granularity while keeping the response shape stable |
 | Visual diff redesign | Optional future quote-aware visual diff for final result comparison |
 | Semantic coverage | Explore semantic-similarity based compression and deduplication |
-| Multilingual support (top priority; v1.8.1 and v1.9.0 landed) | `ChineseFillerRemovalRule` is live (Chinese benchmark 0.0% → 3.6%), and v1.9.0's shared `SentenceSplitter` extended `.?!` to `.!?。！？；` so `DuplicateSentenceRemoverRule` / `ConstraintDeduplicatorRule` / `OutputFormatDeduplicatorRule` / `InstructionConflictDetectorRule` / `SentenceBudgetRule` all split Chinese correctly. Next up — and now the single largest gap: the rules' `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` are still English-only, so recall on pure-Chinese input is still 0. Then a Chinese-side Semantic Compressor and a larger Chinese benchmark sample set |
+| Multilingual support (top priority; v1.8.1, v1.9.0, and v1.9.1 landed) | `ChineseFillerRemovalRule` is live (Chinese benchmark 0.0% → 3.6%); v1.9.0's shared `SentenceSplitter` extended `.?!` to `.!?。！？；` so `DuplicateSentenceRemoverRule` / `ConstraintDeduplicatorRule` / `OutputFormatDeduplicatorRule` / `InstructionConflictDetectorRule` / `SentenceBudgetRule` all split Chinese correctly; v1.9.1 closed three ASCII-only definition leaks (CJK quote protection, nearest-match pairing, regex-layer whitespace/terminator constants) at a measured benchmark contribution of exactly 0. Next up — and still the single largest gap: the rules' `FORMAT_PATTERNS` / `CONSTRAINT_PATTERNS` / `INSTRUCTION_PATTERNS` are English-only, so recall on pure-Chinese input is still 0. Then a Chinese-side Semantic Compressor and a Chinese benchmark sample set that can actually exercise the quote-protection and full-width-terminator paths (currently 0 hits across 20 samples) |
 
 ---
 
@@ -1137,7 +1176,23 @@ v1.5.5 protects Markdown fenced code blocks and inline code inside the high-risk
 
 The current scope is deliberately partial: fenced code blocks, inline code, and quoted text are preserved byte-for-byte, while normal text outside those regions can still be optimized. v1.5.7 extends this protection to `FormatControlRule`, v1.5.8 extends it to `ConstraintDeduplicatorRule`, and v1.5.9 extends it to `InstructionConflictDetectorRule` as well as the high-risk Level 1 text rules. `FillerRemovalRule` now uses the same protected text layer for social-filler cleanup. Markdown tables, JSON-like blocks outside fenced code, and custom delimiters remain future work.
 
-Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, and curly single quotes. It is meant to preserve user-provided examples, source sentences, and quoted phrases such as `"in order to make a decision"` while still allowing surrounding natural-language text to be optimized.
+Quoted text protection covers straight double quotes, straight single quotes, curly double quotes, curly single quotes, and (since v1.9.1) the CJK quotation marks `「」`, `『』`, and `《》`. It is meant to preserve user-provided examples, source sentences, and quoted phrases such as `"in order to make a decision"` while still allowing surrounding natural-language text to be optimized.
+
+### Why classify quote delimiters by ambiguity instead of by language?
+
+The opening/closing decision ran through `isValidOpeningQuote` / `isValidClosingQuote`, whose boundary allow-lists were entirely ASCII punctuation. The implicit assumption — *next to a quote there is either whitespace or English punctuation* — is a fact about English typography. Chinese does not delimit words with spaces, so quotes sit flush against ideographs and full-width punctuation, and the layer failed on essentially all Chinese text.
+
+The obvious fix is a Chinese branch. The better fix is noticing that the real distinction is not linguistic. For `「」`, `『』`, `《》`, and `“”` the opening and closing marks are *different characters*: seeing one already tells you which end it is, so a boundary heuristic carries no information and can only reject valid pairs. For `"` and `'` the two ends are the *same character*, and without context there is no way to tell them apart — the heuristic is genuinely load-bearing there. Splitting on ambiguity rather than language keeps the logic at two cases instead of growing one branch per language, each needing its own hand-built allow-list.
+
+`‘’` is the exception that proves the classification is about ambiguity: the marks differ, but `’` also serves as the English apostrophe, so class A would close the quote in `I said ‘it isn't so’` at `isn'`. It stays in class B.
+
+### Why nearest-match pairing for unambiguous quotes?
+
+First-match pairing means one mistyped opening mark can pair with a closer far downstream, and everything in between is treated as protected — a single typo silently makes the rest of the prompt immune to every optimization rule, with nothing in the output to indicate it happened. Nearest-match pairing (resetting the start position when the same opening mark reappears) fails in the opposite direction: it may protect too little, which is visible in the result. Protecting less is recoverable; protecting more, silently, is not.
+
+### Why `\p{javaWhitespace}` instead of `[\s　]`?
+
+`\p{javaWhitespace}` maps directly onto `Character.isWhitespace`, which is exactly what the `isBoundaryWhitespace` predicate is built on — the regex constant and the predicate are two spellings of one definition, not two definitions that happen to agree. `[\s　]` would patch the one gap already known to hurt while leaving the regex layer and the predicate layer as independent definitions, free to drift apart again. v1.9.0 established a single definition at the predicate layer; v1.9.1 extended that to the regex layer rather than adding a second correct-looking spelling.
 
 ### Why extract a shared SentenceSplitter instead of editing five rules?
 

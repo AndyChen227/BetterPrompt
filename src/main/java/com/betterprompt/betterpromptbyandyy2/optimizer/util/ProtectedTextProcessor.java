@@ -2,6 +2,7 @@ package com.betterprompt.betterpromptbyandyy2.optimizer.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -13,6 +14,28 @@ public final class ProtectedTextProcessor {
 
     private static final Pattern MARKDOWN_CODE_PATTERN = Pattern.compile(
             "```[\\s\\S]*?```|`[^`\\r\\n]*`"
+    );
+
+    /**
+     * A 类引号对（无歧义配对）：键为开符号、值为闭符号，两者本身就是不同字符。
+     *
+     * <p>这一类【完全跳过边界检查】—— 「」的 」 只可能是闭符号，不可能是别的东西，
+     * 不需要靠上下文猜它是开还是闭。B 类（ASCII 的 " 和 '）开闭同形，才必须靠
+     * 前后字符猜，边界启发式是为它们准备的。
+     *
+     * <p>旧实现把 “” 也套进了 B 类的 ASCII 边界白名单，导致
+     * 「请保留“原文”，其余压缩」里的 ” 因为后面跟着全角逗号被判为无效闭引号，
+     * 整段保护失效 —— 中文不用空格分词，引号天然贴着汉字和全角标点，
+     * 这套建立在英文排版习惯上的启发式在中文里几乎永远不成立。
+     *
+     * <p>注意 ‘’（U+2018/U+2019）【不属于】A 类：’ 在英文中兼任撇号（don't / isn't），
+     * 若取消检查，"I said ‘it isn't so’" 会在 isn' 处提前闭合，破坏现有英文行为。
+     */
+    private static final Map<Character, Character> UNAMBIGUOUS_QUOTE_PAIRS = Map.of(
+            '\u300c', '\u300d',   // 「」直角引号
+            '\u300e', '\u300f',   // 『』白色直角引号
+            '\u300a', '\u300b',   // 《》书名号
+            '\u201c', '\u201d'    // “”弯引号
     );
 
     private ProtectedTextProcessor() {
@@ -168,14 +191,22 @@ public final class ProtectedTextProcessor {
             if (quote == null) {
                 Character close = closingQuoteForOpening(input, i, current);
                 if (close != null) {
-                    quote = new QuoteState(i, close);
+                    quote = new QuoteState(i, current, close, UNAMBIGUOUS_QUOTE_PAIRS.containsKey(current));
                 }
                 continue;
             }
 
-            if (current == quote.closeQuote()
-                    && isValidClosingQuote(input, i, current)
-                    && !isEscaped(input, i)) {
+            // A 类就近配对：正在找闭符号时又遇到同一个开符号，说明前一个开符号是孤儿
+            // （用户漏打了闭符号）。把起点重置到新位置，让保护区取最近的一对。
+            // 否则「开头「，中间，末尾「原文」」里第一个孤儿「会和结尾的」配上，
+            // 整段被当作受保护区 —— 一个漏打的符号就让后文全部免疫规则，
+            // 属于静默失效，方向危险。就近配对使孤儿开符号被后来者顶掉。
+            if (quote.unambiguous() && current == quote.openQuote()) {
+                quote = new QuoteState(i, current, quote.closeQuote(), true);
+                continue;
+            }
+
+            if (current == quote.closeQuote() && isClosingHere(input, i, current, quote)) {
                 quotedRanges.add(new Range(quote.start(), i + 1));
                 quote = null;
             }
@@ -188,19 +219,33 @@ public final class ProtectedTextProcessor {
         if (isEscaped(input, index)) {
             return null;
         }
+        // A 类：查表即可，开符号无歧义，不做边界检查
+        Character unambiguousClose = UNAMBIGUOUS_QUOTE_PAIRS.get(current);
+        if (unambiguousClose != null) {
+            return unambiguousClose;
+        }
+        // B 类：开闭同形，必须靠前后字符判断当前这个到底是开还是闭
         if (current == '"') {
             return isValidOpeningQuote(input, index) ? '"' : null;
         }
         if (current == '\'') {
             return isValidOpeningQuote(input, index) && !isApostrophe(input, index) ? '\'' : null;
         }
-        if (current == '\u201c') {
-            return '\u201d';
-        }
         if (current == '\u2018') {
             return '\u2019';
         }
         return null;
+    }
+
+    /**
+     * 当前位置是否构成合法闭合点。A 类无歧义，遇到对应闭符号即闭合；
+     * B 类仍走原有的边界启发式与转义判断。
+     */
+    private static boolean isClosingHere(String input, int index, char current, QuoteState quote) {
+        if (quote.unambiguous()) {
+            return true;
+        }
+        return isValidClosingQuote(input, index, current) && !isEscaped(input, index);
     }
 
     private static boolean isValidOpeningQuote(String input, int index) {
@@ -225,12 +270,29 @@ public final class ProtectedTextProcessor {
 
     private static boolean isOpeningBoundary(char c) {
         return c == '(' || c == '[' || c == '{' || c == '<'
-                || c == ':' || c == '=' || c == '-' || c == ',';
+                || c == ':' || c == '=' || c == '-' || c == ','
+                || isCjkContext(c);
     }
 
     private static boolean isClosingBoundary(char c) {
         return c == '.' || c == ',' || c == '!' || c == '?' || c == ':' || c == ';'
-                || c == ')' || c == ']' || c == '}' || c == '>';
+                || c == ')' || c == ']' || c == '}' || c == '>'
+                || isCjkContext(c);
+    }
+
+    /**
+     * B 类引号的边界白名单为什么要加这一段：原白名单只有 ASCII 标点，
+     * 隐含假设是"引号旁边不是空白就是英文标点"—— 这是英文排版习惯。
+     * 中文不用空格分词，"请保留"原文"这句"里的引号前后直接就是汉字，
+     * 于是 ASCII 白名单一条都不命中，B 类引号在中文里等于不工作。
+     *
+     * <p>覆盖三段：CJK 汉字、CJK 标点（含全角空格 U+3000、。、《》等）、
+     * 全角 ASCII 变体（，！？：；（）等）。
+     */
+    private static boolean isCjkContext(char c) {
+        return (c >= '\u4e00' && c <= '\u9fff')
+                || (c >= '\u3000' && c <= '\u303f')
+                || (c >= '\uff00' && c <= '\uffef');
     }
 
     private static boolean isApostrophe(String input, int index) {
@@ -272,7 +334,7 @@ public final class ProtectedTextProcessor {
     private record Range(int start, int end) {
     }
 
-    private record QuoteState(int start, char closeQuote) {
+    private record QuoteState(int start, char openQuote, char closeQuote, boolean unambiguous) {
     }
 
     public static final class Segment {

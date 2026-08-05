@@ -1,4 +1,4 @@
-# BetterPrompt 功能清单 v1.8.3
+# BetterPrompt 功能清单 v1.9.1
 
 > 本文档根据实际代码生成，记录项目每个功能的实现状态、细节和验证方式。
 > 更新规则：每完成或修改一个功能，同步更新对应条目。
@@ -28,6 +28,16 @@ v1.8.0 新增离线评测能力和只读 Page 5 Benchmark。评测 harness 通�
 v1.8.1 新增第一条中文规则 `ChineseFillerRemovalRule`（Level 1），独立于英文 `FillerRemovalRule`，未改造任何现有英文规则类。规则入口做语言门控（检测 `一-鿿` 汉字），纯英文输入自动 no-op，不干扰英文链路；含中文时按 aggressiveness 三档累积清理独立客套 / 句首礼貌前缀 / 礼貌包裹壳，并设"绝对不删清单"避开含语义/指令意图的表达。共享 `ProtectedTextProcessor` 保护 code / inline code / quoted text。benchmark 16 条真实中文 prompt 平均压缩率从 v1.8.0 的 **0.0% 提升到 3.6%**（3/16 触发，触发时平均省 5 token，单条最高 32.1%）。详见"2.2 ChineseFillerRemovalRule"与"十一、Benchmark 评测能力与关键发现"。
 
 v1.8.3 将评测体系升级为"按语言分组"。数据集扩展为 16 条 `real-zh` 真实中文 prompt + 4 条 `stress-en` 英文合成压力样本，按 `source` 语言后缀映射分组（`real-zh → zh`、`stress-en → en`，预留将来的 `real-en`）；`BenchmarkHarness` 输出升级为 `groups` 结构（每组独立 overall / byRule / perPrompt），全量合计单独放 `totalOverall`，`benchmark-report.md` 同步分组；Page 5 升级为分组展示，每组独立统计卡 / 规则贡献图 / 可折叠明细表，英文合成组强制标注"合成样本，用于验证规则触发，不代表真实场景表现"，明细表默认按压缩率降序、零变化行弱化、负值标红、默认折叠，并兼容旧版非分组 JSON 降级为单组渲染。方法论上真实数据与合成压力样本严格分开统计、展示、解读——真实组回答"优化器在真实输入上是否有效"，合成组只回答"规则触发行为是否正确"，两组数字绝不混合。本次未改动任何 rule / engine / model / `DefaultRuleConfigs` 规则配置。详见"十一、Benchmark 评测能力与关键发现"的 11.7 章节。
+
+v1.9.1 是纯正确性修复版本，修复三类"ASCII-only 定义泄漏到中文路径"的缺陷，不新增用户侧规则或页面：
+
+1. **受保护文本的引号判定按"有无歧义"分类。** `ProtectedTextProcessor` 的 `isValidOpeningQuote` / `isValidClosingQuote` 边界白名单原本全是 ASCII 标点，隐含假设"引号旁边不是空白就是英文标点"——这是英文排版习惯，中文不用空格分词、引号天然贴着汉字和全角标点，导致该保护层在中文文本里几乎完全失效。实测失效范围（修复前）：`「」` `『』` `《》` 完全不被识别；`“”` 在闭引号后跟全角逗号、全角句号或汉字时保护失败；ASCII 双引号夹在汉字之间时保护失败；只有闭引号后跟 ASCII 标点或位于字符串结尾时才正常。修复方式是分 A/B 两类——A 类无歧义引号对（`「」` `『』` `《》` `“”`）开闭符号本身不同，完全跳过边界检查；B 类同形引号（`"` `'`）保留边界启发式，仅将白名单扩展到 CJK 汉字、CJK 标点、全角字符三个区段。`‘’` 是刻意的例外：虽开闭不同形，但 `’` 在英文中兼任撇号（don't / isn't），划入 A 类会让 `I said ‘it isn't so’` 在 `isn'` 处提前闭合，故留在 B 类。详见 1.5 节。
+2. **A 类采用就近配对。** 首个配对会让一个漏打的开符号与远处的闭符号配上，中间整段被当作受保护区——一个漏打的符号使后文全部免疫规则，属于静默失效。改为扫描中若再次遇到同一个开符号则把起点重置到新位置，取最近的一对。
+3. **正则层与谓词层的空白 / 终止符定义统一。** v1.9.0 建立了 `isBoundaryWhitespace` / `isTerminator` 两个谓词作为唯一定义，但各规则的正则层仍内联写 `\s` 和 `[.!?]`，两层会分叉——Java 正则的 `\s` 不认全角空格 U+3000，而 `Character.isWhitespace` 认它。`SentenceSplitter` 因此新增两个公开常量 `WHITESPACE = "\p{javaWhitespace}"`（直接映射 `Character.isWhitespace`，与 `isBoundaryWhitespace` 同源）与 `TERMINATOR_CLASS = "[" + TERMINATORS + "]"`，接入 5 处语言无关的归一化点（`ConstraintDeduplicatorRule` / `InstructionConflictDetectorRule` / `OutputFormatDeduplicatorRule` / `SentenceBudgetRule` 的 `splitSentences`，`DuplicateSentenceRemoverRule` 的 `normalizeSentence`）以及 `ChineseFillerRemovalRule` 的全部正则。明确不改的部分：`TokenCounter.wordCount`、`LengthControlRule`、`DuplicatePhraseReducerRule` 的 `split("\\s+")`（一动就连带复杂度阈值与截断预算，patch 版本不碰阈值；且中文无空格，加 U+3000 也救不了这几处，需要分词器）；`NumberNormalizerRule` 的 `\s+`（作用于已匹配的英文数字词组）；三张 pattern 表里约 90 处英文短语的 `\s+`（`be\s+concise` 之类，两个英文单词间不可能出现全角空格）。
+
+测试总数 123 → 135，新增 12 条中有 10 条在写完时是红的，实现完成后转绿（流程是先写失败测试把缺陷钉成红色，再改实现，不允许改测试迁就实现）。评测方面 `real-zh` 由 16 条扩到 20 条，Total tokens saved 15 → 25、Avg 3.6% → 4.3%，`stress-en` 四项（27 token / 38.0% / 38.2% / 55.6%）逐位不变；但经 A/B 实验（退回 8 个 `src/main` 文件 + `mvnw clean test` 强制全量重编）证实，**本次代码修复对 benchmark 的贡献精确为 0**，提升全部来自新增 4 条样本自带的礼貌前缀。该结论与 v1.9.0 的预判一致。另：`SentenceBudgetRuleTest.java`（11 个测试）在 v1.9.0 提交时被遗漏、未包含在 tag v1.1.6 中，本版本补入。
+
+> 文档同步缺口（如实记录）：本文档的分章节内容（一～十一章）目前同步到 v1.8.3，v1.8.4 与 v1.9.0 的变更未回填，因此正文中查不到 `SentenceSplitter` 相关章节；v1.9.1 只更新了本摘要与 1.5 节。完整的 v1.9.0 记录见 `DEVLOG.md` 里程碑与 `README.md` 的 Architecture / Roadmap 章节。
 
 ---
 
@@ -209,6 +219,18 @@ v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读
 - 当前接入规则包括 `CaseNormalizerRule`、`StructureMinimizerRule`、`DuplicateSentenceRemoverRule`、`DuplicatePhraseReducerRule`、`PunctuationNormalizerRule`、`NumberNormalizerRule`、`SemanticCompressorRule`、`OutputFormatDeduplicatorRule`、`ConstraintDeduplicatorRule`、`InstructionConflictDetectorRule`、`FormatControlRule`。
 - JSON-like blocks、Markdown tables 和 custom delimiters 仍属于未来 protected text 扩展范围。
 
+**v1.9.1 更新：引号判定按"开闭符号是否同形"分 A/B 两类**
+- 分类依据是符号本身有无歧义，与语言无关，不是"给中文加一个分支"。
+
+| 类别 | 引号对 | 边界检查 |
+|------|--------|----------|
+| A 类：无歧义引号对 | `「」` `『』` `《》` `“”` | 完全跳过。开闭符号本身不同，一个字符出现在哪里就已确定它是开还是闭，边界检查对它们毫无信息量、只会误杀 |
+| B 类：同形引号 | `"` `'` `‘’` | 保留边界启发式，白名单扩展到 CJK 汉字、CJK 标点、全角字符三个区段 |
+
+- `‘’` 是刻意留在 B 类的例外：`’` 在英文中兼任撇号（don't / isn't），划入 A 类会让 `I said ‘it isn't so’` 在 `isn'` 处提前闭合。
+- A 类采用**就近配对**：扫描中若再次遇到同一个开符号，把起点重置到新位置，取最近的一对。首个配对会让一个漏打的开符号与远处的闭符号配上，中间整段被当作受保护区，使后文全部免疫规则——这是静默失效，界面上没有任何提示；就近配对最坏只是保护范围偏小，用户能从输出里看出来。宁可保护得少，不可静默地保护得多。
+- 修复前的实测失效范围：`「」` `『』` `《》` 完全不被识别；`“”` 在闭引号后跟全角逗号、全角句号或汉字时保护失败；ASCII 双引号夹在汉字之间时保护失败。只有闭引号后跟 ASCII 标点或位于字符串结尾时才正常。
+
 **当前保护范围：**
 - Markdown fenced code blocks（triple backticks）
 - inline code（single backticks）
@@ -216,6 +238,7 @@ v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读
 - single-quoted text
 - curly double quotes
 - curly single quotes
+- CJK quotation marks：`「」` `『』` `《》`（v1.9.1 新增）
 
 **当前接入规则：**
 - `CaseNormalizerRule`
@@ -238,7 +261,9 @@ v1.6.2 起，`RuleConfig` 统一支持 int / double / boolean / string 参数读
 - 该能力是共享 utility layer，不是单独的前端规则卡片，也不是独立 pipeline rule
 
 **已知边界：**
-- 已保护 quoted text
+- 已保护 quoted text（含 v1.9.1 起的中文引号 `「」` `『』` `《》`）
+- A 类引号扫描器是线性的、**不认嵌套**：`「外「内」外」` 会按就近配对保护 `「内」`，剩余的 `「外` 与 `外」` 不成对。当前测试通过，但这是隐含行为，如实记录
+- 当前 benchmark 数据集无法验证中文引号保护：20 条真实中文样本中该路径触发次数为 0
 - 不保护未包在 fenced code block 中的 JSON-like blocks
 - 不保护 Markdown tables
 - 不支持 arbitrary custom delimiters

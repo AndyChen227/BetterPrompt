@@ -116,9 +116,12 @@ public class DuplicateSentenceRemoverRule implements Rule {
     }
 
     private String normalizeSentence(String sentence, boolean caseInsensitive) {
+        // 空白与终止符两处定义都走 SentenceSplitter，与分句同源：
+        // 旧实现的 \s+ 不认全角空格、[.!?]+$ 不认中文终止符，
+        // 导致「递归是什么？」与「递归是什么」洗成两个不同的键，中文重复句去重失效。
         String normalized = sentence.trim()
-                .replaceAll("\\s+", " ")
-                .replaceAll("[.!?]+$", "")
+                .replaceAll(SentenceSplitter.WHITESPACE + "+", " ")
+                .replaceAll(SentenceSplitter.TERMINATOR_CLASS + "+$", "")
                 .trim();
 
         if (caseInsensitive) {

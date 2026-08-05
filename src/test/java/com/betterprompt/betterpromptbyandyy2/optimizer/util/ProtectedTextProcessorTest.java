@@ -18,6 +18,8 @@ class ProtectedTextProcessorTest {
     private static final UnaryOperator<String> TRIMMING_SEMANTIC_TRANSFORMER =
             ProtectedTextProcessorTest::trimmingSemanticTransform;
 
+    private static final UnaryOperator<String> DELETING_TRANSFORMER = text -> text.replace("删除我", "");
+
     private static String trimmingSemanticTransform(String text) {
         String result = text
                 .replaceFirst("^Please\\s+", "")
@@ -274,6 +276,102 @@ class ProtectedTextProcessorTest {
                 input,
                 text -> text.replace("TWENTY", "20")
         );
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void cornerBracketQuotedChineseTextIsPreserved() {
+        String input = "请保留「删除我」，其他删除我去掉";
+        String expected = "请保留「删除我」，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void whiteCornerBracketQuotedChineseTextIsPreserved() {
+        String input = "请保留『删除我』，其他删除我去掉";
+        String expected = "请保留『删除我』，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void bookTitleMarkQuotedChineseTextIsPreserved() {
+        String input = "请保留《删除我》，其他删除我去掉";
+        String expected = "请保留《删除我》，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void curlyQuotedChineseTextIsPreservedWhenFollowedByFullWidthComma() {
+        String input = "请保留“删除我”，其他删除我去掉";
+        String expected = "请保留“删除我”，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void curlyQuotedChineseTextIsPreservedWhenFollowedByChineseCharacter() {
+        String input = "请保留“删除我”这句，其他删除我去掉";
+        String expected = "请保留“删除我”这句，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void asciiDoubleQuotedTextIsPreservedWhenSurroundedByChineseCharacters() {
+        String input = "请保留\"删除我\"这句，其他删除我去掉";
+        String expected = "请保留\"删除我\"这句，其他去掉";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void cornerBracketInsideFencedCodeBlockIsNotProcessedTwice() {
+        String input = """
+                请保留下面的代码：
+
+                ```text
+                「删除我」
+                ```
+
+                其他删除我去掉
+                """;
+        String expected = """
+                请保留下面的代码：
+
+                ```text
+                「删除我」
+                ```
+
+                其他去掉
+                """;
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
+
+        assertThat(output).isEqualTo(expected);
+    }
+
+    @Test
+    void unclosedCornerBracketDoesNotProtectAndLaterPairStillProtected() {
+        String input = "开头「删除我，中间删除我，末尾「删除我」结束";
+        String expected = "开头「，中间，末尾「删除我」结束";
+
+        String output = ProtectedTextProcessor.transformOutsideMarkdownCode(input, DELETING_TRANSFORMER);
 
         assertThat(output).isEqualTo(expected);
     }

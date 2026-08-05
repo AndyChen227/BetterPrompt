@@ -126,7 +126,7 @@ public class ConstraintDeduplicatorRule implements Rule {
     }
 
     private List<String> splitSentences(String text) {
-        String normalized = text.trim().replaceAll("\\s+", " ");
+        String normalized = text.trim().replaceAll(SentenceSplitter.WHITESPACE + "+", " ");
         List<String> sentences = SentenceSplitter.splitTrimmed(normalized);
         // 整段都是终止符(如 "...")时 splitTrimmed 返回空,兜底为整体一句,
         // 与内联正则时代的行为保持一致。

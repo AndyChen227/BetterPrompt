@@ -44,6 +44,33 @@ class DuplicateSentenceRemoverRuleTest {
         assertThat(output).doesNotContain("Explain arrays. Explain arrays.");
     }
 
+    @Test
+    void removesChineseDuplicateSentencesDifferingOnlyByTrailingFullWidthPeriod() {
+        String input = "解释一下递归。解释一下递归";
+
+        String output = rule.apply(input, testConfig()).getOutputText();
+
+        assertThat(output).isEqualTo("解释一下递归。");
+    }
+
+    @Test
+    void removesChineseDuplicateSentencesDifferingOnlyByTrailingFullWidthQuestionMark() {
+        String input = "递归是什么？递归是什么";
+
+        String output = rule.apply(input, testConfig()).getOutputText();
+
+        assertThat(output).isEqualTo("递归是什么？");
+    }
+
+    @Test
+    void removesEnglishDuplicateSentencesDifferingOnlyByTrailingPeriod() {
+        String input = "Explain arrays. Explain arrays";
+
+        String output = rule.apply(input, testConfig()).getOutputText();
+
+        assertThat(output).isEqualTo("Explain arrays.");
+    }
+
     private RuleConfig testConfig() {
         RuleConfig config = new RuleConfig();
         config.setEnabled(true);
